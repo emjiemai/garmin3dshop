@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0f12">
+<meta name="description" content="Garmin 3D store: walk the floor, look at watches up close, fill your cart (demo).">
+<title>Garmin 3D</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d0f12'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%2316a3ff' stroke-width='3'/%3E%3C/svg%3E">
+</head>
+<body>
+<canvas id="view" tabindex="-1"></canvas>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><path d="M5 19 19 5M10 5h9v9"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+</svg>
+
+<div class="ui" id="ui">
+  <!-- Intro -->
+  <section id="intro" class="intro">
+    <div class="intro-card">
+      <div class="brand"><span class="brand-name">GARMIN</span><span class="brand-3d">3D</span></div>
+      <p class="tagline" data-i18n="intro.tagline"></p>
+      <p class="intro-desc" data-i18n="intro.desc"></p>
+      <div class="load" id="load">
+        <div class="load-num num"><b id="loadpct">0</b>%</div>
+        <div class="bar"><i id="loadbar"></i></div>
+        <span class="muted" data-i18n="intro.loading"></span>
+      </div>
+      <button id="enter" class="btn btn-l" hidden><span data-i18n="intro.enter"></span><svg class="ico"><use href="#i-arrow"/></svg></button>
+      <p id="saved" class="muted small" hidden></p>
+    </div>
+    <div class="lang" data-lang-switch>
+      <button data-lang="uz">Oʻzbekcha</button><button data-lang="ru">Русский</button><button data-lang="en">English</button>
+    </div>
+  </section>
+
+  <!-- HUD -->
+  <div id="hud" class="hud" hidden>
+    <button class="minimap" id="minimap-btn" aria-label="Map"><canvas id="minimap" width="200" height="200"></canvas><kbd>M</kbd></button>
+    <div class="topright">
+      <button class="iconbtn" id="b-search" aria-label="Search"><svg class="ico"><use href="#i-search"/></svg><kbd>F</kbd></button>
+      <button class="iconbtn" id="b-settings" aria-label="Settings"><svg class="ico"><use href="#i-sliders"/></svg><kbd>H</kbd></button>
+      <button class="cartpill" id="b-cart" aria-label="Cart"><svg class="ico"><use href="#i-bag"/></svg><b class="badge num" id="cart-count">0</b><span class="num" id="cart-total">0</span><kbd>B</kbd></button>
+    </div>
+    <div class="cross" id="cross"></div>
+    <div class="hover" id="hover" hidden>
+      <div class="hover-cat" id="hover-cat"></div>
+      <div class="hover-name" id="hover-name"></div>
+      <div class="hover-price" id="hover-price"></div>
+      <div class="hover-keys">
+        <span id="hk-take"><kbd>E</kbd> <span data-i18n="hover.take"></span></span>
+        <span id="hk-info"><kbd>Q</kbd> <span data-i18n="hover.inspect"></span></span>
+      </div>
+    </div>
+    <div class="navbar" id="navbar" hidden><svg class="ico"><use href="#i-route"/></svg><span data-i18n="toast.nav"></span><button id="nav-stop"><kbd>X</kbd></button></div>
+    <div class="lookhint" id="lookhint" hidden data-i18n="hint.click"></div>
+    <div class="brandmark">GARMIN <span>3D</span></div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <nav class="rail" id="rail">
+    <span class="only-keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span data-i18n="keys.walk"></span></span>
+    <span class="only-keys"><kbd>🖱</kbd> <span data-i18n="keys.look"></span></span>
+    <span class="only-keys"><kbd>E</kbd> <span data-i18n="keys.take"></span></span>
+    <span class="only-keys"><kbd>B</kbd> <span data-i18n="keys.cart"></span></span>
+    <span class="only-keys"><kbd>F</kbd> <span data-i18n="keys.search"></span></span>
+    <span class="only-keys"><kbd>M</kbd> <span data-i18n="keys.map"></span></span>
+  </nav>
+
+  <!-- Search -->
+  <section class="modal" id="p-search" hidden role="dialog" aria-labelledby="search-title">
+    <div class="sheet sheet-wide">
+      <header class="sheet-head">
+        <h2 id="search-title" data-i18n="search.title"></h2>
+        <label class="searchbox"><svg class="ico"><use href="#i-search"/></svg><input id="q" type="search" autocomplete="off" data-i18n-ph="search.ph"></label>
+        <button class="close" data-close><kbd>Esc</kbd><svg class="ico"><use href="#i-close"/></svg></button>
+      </header>
+      <div class="sheet-body split">
+        <ul class="cats scroll" id="cats"></ul>
+        <div class="results scroll"><h3 id="res-title"></h3><div class="grid" id="grid"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Product detail -->
+  <section class="modal" id="p-product" hidden role="dialog">
+    <div class="sheet sheet-mid">
+      <header class="sheet-head">
+        <h2 id="pd-name"></h2>
+        <button class="close" data-close><kbd>Esc</kbd><svg class="ico"><use href="#i-close"/></svg></button>
+      </header>
+      <div class="sheet-body pd">
+        <div class="pd-view"><canvas id="pd-canvas"></canvas></div>
+        <div class="pd-info">
+          <div class="chip" id="pd-cat"></div>
+          <p id="pd-tag" class="pd-tag"></p>
+          <dl class="specs" id="pd-specs"></dl>
+          <div class="pd-price" id="pd-price"></div>
+          <div class="pd-actions">
+            <button class="btn" id="pd-add"><svg class="ico"><use href="#i-bag"/></svg><span></span></button>
+            <button class="link" id="pd-way"><svg class="ico"><use href="#i-route"/></svg><span data-i18n="btn.way"></span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Cart drawer -->
+  <aside class="drawer" id="p-cart" hidden role="dialog" aria-labelledby="cart-title">
+    <header class="sheet-head">
+      <h2 id="cart-title" data-i18n="cart.title"></h2><span class="muted" id="cart-n"></span>
+      <button class="close" data-close><kbd>Esc</kbd><svg class="ico"><use href="#i-close"/></svg></button>
+    </header>
+    <ul class="lines scroll" id="lines"></ul>
+    <p class="empty" id="cart-empty" data-i18n="cart.empty"></p>
+    <footer class="cart-foot" id="cart-foot">
+      <div class="row"><span data-i18n="cart.subtotal"></span><span class="num" id="c-sub"></span></div>
+      <div class="row save"><span data-i18n="cart.saved"></span><span class="num" id="c-saved"></span></div>
+      <div class="row total"><span data-i18n="cart.total"></span><span class="num" id="c-total"></span></div>
+      <button class="btn btn-l wide" id="c-checkout"><span data-i18n="cart.checkout"></span><svg class="ico"><use href="#i-arrow"/></svg></button>
+      <button class="link center" id="c-way"><svg class="ico"><use href="#i-route"/></svg><span data-i18n="cart.way"></span></button>
+    </footer>
+  </aside>
+
+  <!-- Checkout -->
+  <section class="modal" id="p-checkout" hidden role="dialog">
+    <div class="sheet sheet-narrow">
+      <header class="sheet-head">
+        <h2 data-i18n="co.title"></h2>
+        <button class="close" data-close><kbd>Esc</kbd><svg class="ico"><use href="#i-close"/></svg></button>
+      </header>
+      <div class="sheet-body co" id="co-form">
+        <ul class="co-lines" id="co-lines"></ul>
+        <div class="seg" role="radiogroup">
+          <label><input type="radio" name="ship" value="pickup" checked><span data-i18n="co.pickup"></span></label>
+          <label><input type="radio" name="ship" value="delivery"><span data-i18n="co.delivery"></span></label>
+        </div>
+        <div class="row total"><span data-i18n="cart.total"></span><span class="num" id="co-total"></span></div>
+        <button class="btn btn-l wide" id="co-pay"><span data-i18n="co.pay"></span></button>
+        <p class="muted small center" data-i18n="co.note"></p>
+      </div>
+      <div class="sheet-body co done" id="co-done" hidden>
+        <div class="tick"><svg class="ico"><use href="#i-check"/></svg></div>
+        <h3 data-i18n="co.done"></h3>
+        <p><span data-i18n="co.order"></span>: <b class="num" id="co-num"></b></p>
+        <button class="btn wide" data-close><span data-i18n="co.continue"></span></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Map -->
+  <section class="modal" id="p-map" hidden role="dialog">
+    <div class="sheet sheet-wide">
+      <header class="sheet-head">
+        <h2 data-i18n="map.title"></h2>
+        <button class="close" data-close><kbd>Esc</kbd><svg class="ico"><use href="#i-close"/></svg></button>
+      </header>
+      <div class="sheet-body mapwrap"><canvas id="bigmap"></canvas></div>
+    </div>
+  </section>
+
+  <!-- Settings -->
+  <section class="modal" id="p-settings" hidden role="dialog">
+    <div class="sheet sheet-wide">
+      <header class="sheet-head">
+        <h2 data-i18n="set.title"></h2>
+        <button class="close" data-close><kbd>Esc</kbd><svg class="ico"><use href="#i-close"/></svg></button>
+      </header>
+      <div class="sheet-body settings scroll">
+        <div>
+          <h3 data-i18n="set.lang"></h3>
+          <div class="lang light" data-lang-switch>
+            <button data-lang="uz">Oʻzbekcha</button><button data-lang="ru">Русский</button><button data-lang="en">English</button>
+          </div>
+          <h3 data-i18n="set.look"></h3>
+          <label class="range"><span data-i18n="set.sens"></span><b class="num" id="sens-v"></b><input type="range" id="s-sens" min="0.3" max="2.5" step="0.05"></label>
+          <label class="toggle"><span data-i18n="set.invert"></span><input type="checkbox" id="s-invert"><i></i></label>
+          <label class="toggle"><span data-i18n="set.bob"></span><input type="checkbox" id="s-bob"><i></i></label>
+          <label class="toggle"><span data-i18n="set.sound"></span><input type="checkbox" id="s-sound"><i></i></label>
+          <h3 data-i18n="set.gfx"></h3>
+          <div class="seg" role="radiogroup">
+            <label><input type="radio" name="gfx" value="high"><span data-i18n="set.high"></span></label>
+            <label><input type="radio" name="gfx" value="low"><span data-i18n="set.low"></span></label>
+          </div>
+        </div>
+        <div>
+          <h3 data-i18n="set.keys"></h3>
+          <dl class="keymap">
+            <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd data-i18n="keys.walk"></dd>
+            <dt><kbd>Shift</kbd></dt><dd data-i18n="keys.run"></dd>
+            <dt><kbd>🖱</kbd></dt><dd data-i18n="keys.look"></dd>
+            <dt><kbd>E</kbd> / click</dt><dd data-i18n="keys.take"></dd>
+            <dt><kbd>Q</kbd> / right click</dt><dd data-i18n="keys.inspect"></dd>
+            <dt><kbd>B</kbd> / <kbd>Tab</kbd></dt><dd data-i18n="keys.cart"></dd>
+            <dt><kbd>F</kbd> / <kbd>/</kbd></dt><dd data-i18n="keys.search"></dd>
+            <dt><kbd>M</kbd></dt><dd data-i18n="keys.map"></dd>
+            <dt><kbd>X</kbd></dt><dd data-i18n="keys.stopnav"></dd>
+            <dt><kbd>H</kbd></dt><dd data-i18n="keys.settings"></dd>
+          </dl>
+        </div>
+      </div>
+      <footer class="sheet-foot">
+        <p class="muted small" data-i18n="set.note"></p>
+        <button class="btn" data-close><span data-i18n="set.resume"></span><svg class="ico"><use href="#i-arrow"/></svg></button>
+      </footer>
+    </div>
+  </section>
+
+  <!-- Touch controls -->
+  <div class="touch" id="touch" hidden>
+    <div class="stick" id="stick"><i id="knob"></i></div>
+    <button class="tbtn" id="t-take" aria-label="Take"><svg class="ico"><use href="#i-bag"/></svg></button>
+  </div>
+</div>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
