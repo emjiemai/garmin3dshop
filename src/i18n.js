@@ -21,7 +21,8 @@ const DICT = {
     'set.note': 'Garmin doʻkonining norasmiy 3D demo-nusxasi. Narxlar namoyish uchun.',
     'spec.display': 'Ekran', 'spec.battery': 'Batareya', 'spec.size': 'Oʻlcham',
     'toast.added': '{name} savatga qoʻshildi', 'toast.arrived': 'Yetib keldingiz', 'toast.nav': 'Poldagi strelkalarga ergashing',
-    'map.title': 'Doʻkon xaritasi', 'map.you': 'Siz', 'map.checkout': 'Kassa', 'map.featured': 'Tavsiya etamiz',
+    'map.title': 'Doʻkon xaritasi', 'map.you': 'Siz', 'map.checkout': 'Kassa', 'map.featured': 'Tavsiya etamiz', 'map.entrance': 'Kirish', 'map.marine': 'Exolotlar',
+    'hi.enter': 'Assalomu alaykum! Garmin doʻkoniga xush kelibsiz!', 'hi.near': 'Salom! Yordam kerak boʻlsa, ayting.', 'hi.who': 'Sotuvchi',
     'sum': 'soʻm',
   },
   ru: {
@@ -46,7 +47,8 @@ const DICT = {
     'set.note': 'Неофициальная 3D-демо магазина Garmin. Цены приведены для примера.',
     'spec.display': 'Экран', 'spec.battery': 'Батарея', 'spec.size': 'Размер',
     'toast.added': '{name} — в корзине', 'toast.arrived': 'Вы на месте', 'toast.nav': 'Следуйте за стрелками на полу',
-    'map.title': 'Карта магазина', 'map.you': 'Вы', 'map.checkout': 'Касса', 'map.featured': 'Рекомендуем',
+    'map.title': 'Карта магазина', 'map.you': 'Вы', 'map.checkout': 'Касса', 'map.featured': 'Рекомендуем', 'map.entrance': 'Вход', 'map.marine': 'Эхолоты',
+    'hi.enter': 'Здравствуйте! Добро пожаловать в Garmin!', 'hi.near': 'Привет! Если нужна помощь — я рядом.', 'hi.who': 'Продавец',
     'sum': 'сум',
   },
   en: {
@@ -71,7 +73,8 @@ const DICT = {
     'set.note': 'Unofficial 3D demo of a Garmin store. Prices are for illustration.',
     'spec.display': 'Display', 'spec.battery': 'Battery', 'spec.size': 'Size',
     'toast.added': '{name} added to cart', 'toast.arrived': 'You have arrived', 'toast.nav': 'Follow the arrows on the floor',
-    'map.title': 'Store map', 'map.you': 'You', 'map.checkout': 'Checkout', 'map.featured': 'Featured',
+    'map.title': 'Store map', 'map.you': 'You', 'map.checkout': 'Checkout', 'map.featured': 'Featured', 'map.entrance': 'Entrance', 'map.marine': 'Marine',
+    'hi.enter': 'Hi! Welcome to Garmin!', 'hi.near': 'Hi! I’m here if you need help.', 'hi.who': 'Store assistant',
     'sum': 'UZS',
   },
 };

@@ -58,7 +58,7 @@ export class Preview {
   }
 
   show(p) {
-    const obj = buildProduct(p, 7);
+    const obj = buildProduct(p, 7, { hires: true });
     this.frame(obj, 0.25);
     this.obj = obj;
     this.spin = -0.4;

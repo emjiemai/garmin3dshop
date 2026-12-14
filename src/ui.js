@@ -270,7 +270,7 @@ export class UI {
     }
     if (labels) {
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = '600 0.3px Barlow Condensed, sans-serif';
+      ctx.font = '600 0.22px Barlow Condensed, sans-serif';
       ctx.fillStyle = '#0f1114';
       for (const l of map.labels) ctx.fillText(l.text().toUpperCase(), l.x, l.z);
     }

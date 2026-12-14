@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { smartBike, fishfinder } from './decor.js';
 import { watchFaceTex, mapScreenTex, dataScreenTex, handheldScreenTex, monoScreenTex, canvasTex, FONT } from './textures.js';
 
 // Every model is built facing +z with its base resting on y = 0, so the
@@ -38,12 +40,21 @@ function bandArc(radius, thick, width, mat, gap = 0.42) {
 // Display cuff + base plate the watch hangs on.
 function cuff(radius, width) {
   const g = new THREE.Group();
-  const c = cyl(radius, radius, width * 1.5, STAND(), 32);
+  const c = cyl(radius * 0.5, radius * 0.5, width * 0.8, STAND(), 24);
   c.rotation.z = Math.PI / 2;
   g.add(c);
   const neck = box(0.016, radius + 0.01, 0.02, 0.004, STAND());
   neck.position.y = -(radius + 0.01) / 2;
   g.add(neck);
+  return g;
+}
+
+// White puck stand with a security clip, as on the shop counters.
+function puck(r = 0.0235, h = 0.026) {
+  const g = new THREE.Group();
+  const base = cyl(r, r * 1.04, h, STAND(), 36); base.position.y = h / 2; g.add(base);
+  const seam = cyl(r * 1.045, r * 1.045, 0.0008, std('#b9bcc0', 0.6), 36); seam.position.y = h * 0.62; g.add(seam);
+  const clip = box(0.04, 0.005, 0.007, 0.002, STAND()); clip.position.set(0, 0.083, 0.012); g.add(clip);
   return g;
 }
 
@@ -59,7 +70,7 @@ function buildWatch(p, seed) {
   head.position.z = Rb + bt + caseT / 2 - 0.001;
   wrist.add(head);
 
-  const tex = watchFaceTex(L, seed);
+  const tex = watchFaceTex(L, seed, faceRes);
   const glow = L.face === 'mip' ? 0.55 : L.face === 'classic' ? 0.8 : 1.0;
 
   if (L.shape === 'rugged') {
@@ -68,7 +79,7 @@ function buildWatch(p, seed) {
     const scr = new THREE.Mesh(new THREE.CircleGeometry(r * 0.74, 48), screenMat(tex, glow));
     scr.position.set(-r * 0.08, -r * 0.08, caseT * 0.64);
     head.add(scr);
-    const sub = new THREE.Mesh(new THREE.CircleGeometry(r * 0.27, 32), screenMat(watchFaceTex({ ...L, face: 'mip' }, seed + 3), 0.7));
+    const sub = new THREE.Mesh(new THREE.CircleGeometry(r * 0.27, 32), screenMat(watchFaceTex({ ...L, face: 'mip' }, seed + 3, faceRes / 2), 0.7));
     sub.position.set(r * 0.62, r * 0.62, caseT * 0.645);
     head.add(sub);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 0.27, 0.0012, 8, 32), metal('#888c92'));
@@ -110,17 +121,15 @@ function buildWatch(p, seed) {
     head.add(b);
   }
 
-  const S = 2.3;
+  const S = 1.5;
   const g = new THREE.Group();
   const tilt = new THREE.Group();
   tilt.add(wrist);
-  tilt.add(cuff(Rb - 0.0004, bw));
-  wrist.rotation.x = -0.55; // face tilts up toward the shopper
-  tilt.position.y = Rb + 0.022;
+  tilt.add(cuff(Rb, bw));
+  wrist.rotation.x = -0.42; // face tilts up toward the shopper
+  tilt.position.y = Rb + 0.026;
   g.add(tilt);
-  const base = box(0.085, 0.008, 0.07, 0.003, STAND());
-  base.position.y = 0.004;
-  g.add(base);
+  g.add(puck());
   g.scale.setScalar(S);
   return g;
 }
@@ -153,7 +162,7 @@ function buildBike(p, seed) {
     b.position.set(sx * (L.w / 2 + 0.001), -L.h * 0.3, 0);
     dev.add(b);
   }
-  return onStand(dev, L.h, 0.42, 2.0);
+  return onStand(dev, L.h, 0.3, 1.4);
 }
 
 function onStand(dev, h, angle, S) {
@@ -164,6 +173,46 @@ function onStand(dev, h, angle, S) {
   g.add(dev);
   g.scale.setScalar(S);
   return g;
+}
+
+function onPuck(dev, h, angle, S) {
+  const g = new THREE.Group();
+  const base = cyl(0.03, 0.031, 0.035, STAND(), 36); base.position.y = 0.0175; g.add(base);
+  const neck = box(0.03, 0.05, 0.02, 0.005, STAND()); neck.position.set(0, 0.05, -0.016); neck.rotation.x = -angle; g.add(neck);
+  dev.rotation.x = -angle;
+  dev.position.set(0, 0.03 + (Math.cos(angle) * h) / 2, -0.004);
+  g.add(dev);
+  g.scale.setScalar(S);
+  return g;
+}
+
+// Launch monitor on its tripod.
+function buildLaunch() {
+  const g = new THREE.Group(), blk = plastic('#1a1c1f');
+  const b = box(0.088, 0.07, 0.03, 0.008, blk, 4); b.position.y = 0.125; g.add(b);
+  const front = box(0.08, 0.062, 0.002, 0.001, std('#24272b', 0.25)); front.position.set(0, 0.125, 0.0155); g.add(front);
+  const logo = new THREE.Mesh(new THREE.PlaneGeometry(0.036, 0.0068), new THREE.MeshBasicMaterial({ map: textTex('GARMIN'), transparent: true })); logo.position.set(0, 0.103, 0.017); g.add(logo);
+  for (const [x, z] of [[-0.05, 0.03], [0.05, 0.03], [0, -0.05]]) {
+    const d = new THREE.Vector3(x, -0.085, z), leg = cyl(0.0065, 0.005, d.length(), blk, 12);
+    leg.position.set(x / 2, 0.046, z / 2); leg.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), d.normalize()); g.add(leg);
+  }
+  const hub = cyl(0.011, 0.011, 0.02, blk, 16); hub.position.y = 0.084; g.add(hub);
+  g.scale.setScalar(1.15);
+  return g;
+}
+
+// Rugged vehicle navigator.
+function buildTablet() {
+  const dev = new THREE.Group(), w = 0.17, h = 0.105;
+  dev.add(box(w, h, 0.024, 0.01, rubber('#1b1d20'), 4));
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.86, h * 0.8), screenMat(canvasTex(512, 300, (g, W, H) => {
+    g.fillStyle = '#31512e'; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 30; i++) { g.fillStyle = i % 2 ? '#3d6337' : '#274425'; g.beginPath(); g.ellipse((i * 97) % W, (i * 61) % H, 60, 30, i, 0, 7); g.fill(); }
+    g.strokeStyle = '#c44ad0'; g.lineWidth = 11; g.lineJoin = 'round'; g.beginPath(); g.moveTo(60, H); g.lineTo(150, 190); g.lineTo(260, 210); g.lineTo(330, 110); g.lineTo(W, 60); g.stroke();
+    g.fillStyle = '#1f62c4'; g.fillRect(0, 0, W, 46); g.fillStyle = '#fff'; g.font = `600 32px ${FONT}`; g.fillText('0.4 km', 16, 34); g.fillRect(40, H - 48, 130, 32); g.fillStyle = '#111'; g.fillText('32 km/h', 50, H - 22);
+  }), 0.95));
+  scr.position.z = 0.0125; dev.add(scr);
+  return onStand(dev, h, 0.28, 1.15);
 }
 
 function buildHandheld(p) {
@@ -202,7 +251,7 @@ function buildHandheld(p) {
     k.position.set(0, -h * 0.3, d / 2);
     dev.add(k);
   }
-  return onStand(dev, h + (gps ? 0.04 : 0), 0.28, 1.6);
+  return onPuck(dev, h, 0.24, 1.12);
 }
 
 function buildMessenger(p) {
@@ -223,7 +272,7 @@ function buildMessenger(p) {
     ant.position.set(L.w * 0.22, L.h / 2 + 0.005, 0);
     dev.add(ant);
   }
-  return onStand(dev, L.h, 0.3, 2.0);
+  return onPuck(dev, L.h, 0.24, 1.3);
 }
 
 function buildRadar(p) {
@@ -235,7 +284,7 @@ function buildRadar(p) {
   const radar = box(0.03, 0.022, 0.003, 0.005, plastic('#0d0d0f'));
   radar.position.set(0, -0.03, 0.016);
   dev.add(radar);
-  return onStand(dev, 0.1, 0.12, 2.0);
+  return onStand(dev, 0.1, 0.12, 1.3);
 }
 
 function buildHrm() {
@@ -283,13 +332,11 @@ function buildBand(p) {
   buckle.position.set(0, Math.sin(-0.4) * 0 + Rb * 0.38, Rb * 0.93);
   buckle.rotation.x = -0.4 - 1.2;
   tilt.add(buckle);
-  tilt.add(cuff(Rb - 0.0004, bw));
-  tilt.position.y = Rb + 0.022;
+  tilt.add(cuff(Rb, bw));
+  tilt.position.y = Rb + 0.026;
   g.add(tilt);
-  const base = box(0.085, 0.008, 0.07, 0.003, STAND());
-  base.position.y = 0.004;
-  g.add(base);
-  g.scale.setScalar(2.3);
+  g.add(puck());
+  g.scale.setScalar(1.6);
   return g;
 }
 
@@ -304,13 +351,40 @@ function textTex(s) {
   return textCache.get(s);
 }
 
-const BUILDERS = { watch: buildWatch, bike: buildBike, handheld: buildHandheld, messenger: buildMessenger, radar: buildRadar, hrm: buildHrm, scale: buildScale, band: buildBand };
+const BUILDERS = { watch: buildWatch, bike: buildBike, handheld: buildHandheld, messenger: buildMessenger, radar: buildRadar, hrm: buildHrm, scale: buildScale, band: buildBand, launch: buildLaunch, tablet: buildTablet, fish: () => fishfinder(), trainer: () => smartBike() };
 
-export function buildProduct(p, seed = 0) {
-  const g = BUILDERS[p.look.kind](p, seed);
+let faceRes = 256;
+export function buildProduct(p, seed = 0, { hires = false } = {}) {
+  faceRes = hires ? 512 : 256;
+  const g = mergeByMaterial(BUILDERS[p.look.kind](p, seed));
   g.traverse((o) => {
     if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.userData.pid = p.id; }
   });
   g.userData.pid = p.id;
   return g;
+}
+
+// Collapse a model to one mesh per material. `skip` keeps chosen branches live.
+export function mergeByMaterial(root, skip = () => false) {
+  root.updateMatrixWorld(true);
+  const inv = root.matrixWorld.clone().invert(), groups = new Map(), drop = [];
+  const visit = (o) => {
+    if (o !== root && skip(o)) return;
+    if (o.isMesh && !o.isInstancedMesh && !Array.isArray(o.material)) {
+      const key = `${o.material.uuid}|${o.castShadow}|${o.renderOrder}`;
+      if (!groups.has(key)) groups.set(key, { mat: o.material, cast: o.castShadow, order: o.renderOrder, geos: [] });
+      const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      for (const n of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(n)) geo.deleteAttribute(n);
+      geo.clearGroups(); geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+      groups.get(key).geos.push(geo); drop.push(o);
+    }
+    for (const c of o.children) visit(c);
+  };
+  visit(root);
+  for (const o of drop) o.removeFromParent();
+  for (const { mat, cast, order, geos } of groups.values()) {
+    const m = new THREE.Mesh(geos.length > 1 ? mergeGeometries(geos) : geos[0], mat);
+    m.castShadow = cast; m.receiveShadow = true; m.renderOrder = order; root.add(m);
+  }
+  return root;
 }

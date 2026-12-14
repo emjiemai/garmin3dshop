@@ -24,8 +24,9 @@ function rr(g, x, y, w, h, r) {
 }
 
 // ── Watch faces ─────────────────────────────────────────
-export function watchFaceTex(look, seed = 0) {
-  return canvasTex(512, 512, (g, W) => {
+export function watchFaceTex(look, seed = 0, res = 512) {
+  return canvasTex(res, res, (g) => {
+    const W = 512; g.scale(res / W, res / W);
     const c = W / 2;
     g.fillStyle = '#000'; g.fillRect(0, 0, W, W);
     const acc = look.accent;

@@ -46,6 +46,15 @@ export const PRODUCTS = [
     tag: { uz: 'Oddiy va ishonchli', ru: 'Просто и надёжно', en: 'Simple, light, reliable' },
     look: W({ size: 42, case: '#3b3f46', bezel: '#3b3f46', strap: '#5c6a7a', accent: '#7fd1ff', face: 'mip' }) },
 
+  { id: 'fr170', cat: 'running', name: 'Forerunner 170', price: 3990000,
+    specs: { display: 'AMOLED 1.2"', battery: '10 days', size: '42.6 mm' },
+    tag: { uz: 'Yengil va aniq yugurish soati', ru: 'Лёгкие и точные беговые часы', en: 'Light, accurate running watch' },
+    look: W({ size: 43, case: '#eef0f2', bezel: '#dfe3e7', strap: '#eef0f2', accent: '#ff7a5c', face: 'amoled' }) },
+  { id: 'fr70', cat: 'running', name: 'Forerunner 70', price: 3290000,
+    specs: { display: 'AMOLED 1.2"', battery: '13 days', size: '42.6 mm' },
+    tag: { uz: 'Birinchi yugurish soatingiz', ru: 'Ваши первые беговые часы', en: 'An easy start to running' },
+    look: W({ size: 43, case: '#4b4c33', bezel: '#3f402c', strap: '#4b4c33', accent: '#f0e04a', face: 'amoled' }) },
+
   // ── Adventure / multisport ─────────────────────────────
   { id: 'fenix8-47', cat: 'adventure', name: 'fēnix 8 AMOLED 47 mm', price: 12900000,
     specs: { display: 'AMOLED 1.3"', battery: '16 days', size: '47 mm' },
@@ -128,6 +137,11 @@ export const PRODUCTS = [
     tag: { uz: 'Orqadan kelayotgan mashinalarni koʻradi', ru: 'Видит машины сзади', en: 'See cars coming from behind' },
     look: { kind: 'radar', body: '#1b1c1f' } },
 
+  { id: 'neobike', cat: 'cycling', name: 'Tacx NEO Bike', price: 48900000,
+    specs: { display: '—', battery: '—', size: '—' },
+    tag: { uz: 'Uyda haqiqiy yoʻl hissi', ru: 'Ощущение дороги дома', en: 'Real road feel, at home' },
+    look: { kind: 'trainer' } },
+
   // ── Outdoor handhelds ──────────────────────────────────
   { id: 'gpsmap67', cat: 'outdoor', name: 'GPSMAP 67', price: 5990000,
     specs: { display: '3" sunlight-readable', battery: '180 h', size: '163 × 63 mm' },
@@ -150,6 +164,15 @@ export const PRODUCTS = [
     tag: { uz: 'Rasm va ovozli xabarlar', ru: 'Фото и голосовые сообщения', en: 'Photos and voice via satellite' },
     look: { kind: 'messenger', body: '#3a3d42', w: 0.064, h: 0.079 } },
 
+  { id: 'tread2', cat: 'outdoor', name: 'Tread 2', price: 8490000,
+    specs: { display: '6" touch', battery: '5–7 h', size: '—' },
+    tag: { uz: 'Yoʻlsiz joylar uchun navigator', ru: 'Навигатор для бездорожья', en: 'Off-road powersport navigator' },
+    look: { kind: 'tablet' } },
+  { id: 'striker', cat: 'outdoor', name: 'STRIKER Vivid', price: 6990000,
+    specs: { display: 'Colour sonar', battery: '—', size: '—' },
+    tag: { uz: 'Baliqchilar uchun exolot', ru: 'Эхолот для рыбалки', en: 'Vivid-colour fishfinder' },
+    look: { kind: 'fish' } },
+
   // ── Golf ───────────────────────────────────────────────
   { id: 'approachs70', cat: 'golf', name: 'Approach S70 47 mm', price: 7990000,
     specs: { display: 'AMOLED 1.4"', battery: '16 days', size: '47 mm' },
@@ -164,10 +187,19 @@ export const PRODUCTS = [
     tag: { uz: 'Golfni boshlash uchun', ru: 'Чтобы начать играть в гольф', en: 'Easy golf GPS' },
     look: W({ size: 45, case: '#2a2c30', bezel: '#2a2c30', strap: '#2a2c30', accent: '#ffcf00', face: 'golf' }) },
 
+  { id: 'approachr10', cat: 'golf', name: 'Approach R10', price: 7490000,
+    specs: { display: 'Garmin Golf app', battery: '10 h', size: '89 × 72 mm' },
+    tag: { uz: 'Koʻchma golf radari', ru: 'Портативный лаунч-монитор', en: 'Portable launch monitor' },
+    look: { kind: 'launch' } },
+
   // ── Accessories ────────────────────────────────────────
   { id: 'hrm600', cat: 'accessories', name: 'HRM 600', price: 1990000,
     specs: { display: '—', battery: '1 year', size: 'S–XL' },
     tag: { uz: 'Eng aniq yurak urishi', ru: 'Самый точный пульс', en: 'Most accurate heart rate' },
+    look: { kind: 'hrm' } },
+  { id: 'hrm200', cat: 'accessories', name: 'HRM 200', price: 990000,
+    specs: { display: '—', battery: '1 year', size: 'XS–XL' },
+    tag: { uz: 'Oddiy va aniq puls kamari', ru: 'Простой и точный пульсометр', en: 'Simple, accurate heart rate' },
     look: { kind: 'hrm' } },
   { id: 'indexs2', cat: 'accessories', name: 'Index S2 Smart Scale', price: 2590000,
     specs: { display: 'Colour', battery: '9 months', size: '30 × 30 cm' },

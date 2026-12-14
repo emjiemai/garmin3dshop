@@ -9,7 +9,8 @@ import './style.css';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { PRODUCTS, productById } from './catalog.js';
-import { buildStore, SPAWN, COUNTER } from './store.js';
+import { buildStore, SPAWN, COUNTER, SELLER, DOOR } from './store.js';
+import { Seller } from './seller.js';
 import { setMaxAniso } from './textures.js';
 import { Player } from './player.js';
 import { Nav } from './nav.js';
@@ -18,6 +19,7 @@ import { Preview } from './preview.js';
 import { cart } from './cart.js';
 import { t, onLang, getLang } from './i18n.js';
 
+const EYE = 1.62;
 const $ = (s) => document.querySelector(s);
 const canvas = $('#view');
 document.documentElement.lang = getLang();
@@ -36,6 +38,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false; // the shop never moves: draw shadows once
 setMaxAniso(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 
 const scene = new THREE.Scene();
@@ -50,6 +53,7 @@ function applySettings() {
   const high = settings.gfx === 'high';
   renderer.setPixelRatio(Math.min(devicePixelRatio, high ? 2 : 1));
   renderer.shadowMap.enabled = high;
+  renderer.shadowMap.needsUpdate = true;
   scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
   renderer.setSize(innerWidth, innerHeight, false);
   Object.assign(player.settings, { sens: settings.sens, invert: settings.invert, bob: settings.bob });
@@ -67,7 +71,7 @@ const setLoad = (f) => {
 };
 const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
-let store, player, nav, ui, preview, thumbs;
+let store, seller, player, nav, ui, preview, thumbs;
 const app = {
   started: false, settings, saveSettings,
   get player() { return player; }, get nav() { return nav; },
@@ -83,6 +87,7 @@ async function init() {
   setLoad(0.05); await frame();
   const T0 = performance.now();
   store = buildStore(scene, { onProgress: setLoad, quality: settings.gfx });
+  seller = new Seller(SELLER); scene.add(seller.root);
   const T1 = performance.now();
   await frame();
   player = new Player(camera, canvas, store.colliders);
@@ -105,9 +110,9 @@ async function init() {
     $('#lookhint').hidden = locked || ui.busy || !app.started || ui.isTouch;
   };
   if (ui.isTouch) bindTouch();
-  if (import.meta.env.DEV) window.__g3d = { player, nav, store, ui, app, camera, renderer };
+  if (import.meta.env.DEV) window.__g3d = { player, nav, store, ui, app, camera, renderer, pick, scene, seller, greet };
   // warm up shaders so entering is smooth
-  camera.position.set(0.6, 1.65, 1.2); renderer.compile(scene, camera);
+  camera.position.set(DOOR.outside, EYE, DOOR.z); renderer.compile(scene, camera);
   if (import.meta.env.DEV) console.info(`[g3d] store ${(T1-T0)|0}ms, thumbs ${(T3-T2)|0}ms, compile ${(performance.now()-T3)|0}ms`);
   setLoad(1);
   $('#load').hidden = true;
@@ -122,15 +127,90 @@ $('#enter').addEventListener('click', () => {
   $('#ui').classList.add('is-started');
   $('#intro').classList.add('is-gone');
   setTimeout(() => { $('#intro').hidden = true; }, 500);
-  $('#hud').hidden = false;
-  if (ui.isTouch) $('#touch').hidden = false;
-  player.enabled = true;
-  introT = -1;
-  player.place(SPAWN.x, SPAWN.z, SPAWN.yaw);
-  player.pitch = -0.08;
   if (!ui.isTouch) player.lock();
-  sound('open');
+  voice.unlock();
+  entry = { t: matchMedia('(prefers-reduced-motion: reduce)').matches ? 99 : 0, fast: 1, from: { x: camera.position.x, z: camera.position.z, yaw: camera.rotation.y, pitch: camera.rotation.x } };
 });
+
+// ── walking in: the door swings open, you step inside, the assistant waves ──
+let entry = null;
+const ease = (k) => { k = THREE.MathUtils.clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+const yawTo = (x, z, tx, tz) => Math.atan2(-(tx - x), -(tz - z));
+function walkIn(dt) {
+  const e = entry, was = e.t; e.t += dt * e.fast; const T = e.t, passed = (s) => was < s && T >= s;
+  if (passed(0.35)) sound('door');
+  if (passed(2.0)) sound('bell');
+  store.door.rotation.y = -1.5 * ease((T - 0.35) / 1.25);
+  // line up with the doorway, then walk through it
+  const a = ease(T / 1.1), w = THREE.MathUtils.clamp((T - 1.05) / 2.75, 0, 1), k = w * w * (3 - 2 * w);
+  const x0 = THREE.MathUtils.lerp(e.from.x, DOOR.outside, a), z0 = THREE.MathUtils.lerp(e.from.z, DOOR.z, a);
+  const x = THREE.MathUtils.lerp(x0, SPAWN.x, k), z = THREE.MathUtils.lerp(z0, SPAWN.z, ease((k - 0.55) / 0.45));
+  const step = Math.sin(w * Math.PI) * (settings.bob ? 1 : 0);
+  camera.position.set(x, EYE + Math.sin(k * 15) * 0.02 * step, z);
+  const yaw = yawTo(x, z, SELLER.x, SELLER.z), g = ease((T - 0.2) / 1.6);
+  camera.rotation.set(THREE.MathUtils.lerp(e.from.pitch, -0.07, g), THREE.MathUtils.lerp(e.from.yaw, yaw, g), 0, 'YXZ');
+  if (!e.greeted && T > 2.9) { e.greeted = true; greet('hi.enter'); }
+  if (!e.done && T >= 3.85) {
+    e.done = true;
+    $('#hud').hidden = false; ui.drawMini();
+    if (ui.isTouch) $('#touch').hidden = false;
+    player.place(SPAWN.x, SPAWN.z, yawTo(SPAWN.x, SPAWN.z, SELLER.x, SELLER.z)); player.pitch = -0.07;
+    player.enabled = !ui.busy;
+    if (!ui.isTouch && !player.locked && !ui.busy) $('#lookhint').hidden = false;
+  }
+}
+function closeDoor(dt) { // you have control again; the door falls shut behind you
+  const was = entry.t; entry.t += dt; const k = ease((entry.t - 3.9) / 1.3);
+  store.door.rotation.y = -1.5 * (1 - k);
+  if (was < 5.15 && entry.t >= 5.15) sound('latch');
+  if (k >= 1) entry = null;
+}
+// in a hurry? any key or tap walks in faster
+for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, () => { if (entry && entry.t > 0.3 && !entry.done) entry.fast = 3.5; });
+
+// ── the assistant says hello ─────────────────────────
+let bubbleT = 0;
+function greet(key) {
+  const text = t(key);
+  seller.wave(1.9);
+  $('#bubble-text').textContent = text;
+  bubbleT = 4.2;
+  voice.say(text);
+}
+const _b = new THREE.Vector3();
+function updateBubble(dt) {
+  if (bubbleT <= 0) return;
+  bubbleT -= dt;
+  const el = $('#bubble'), p = seller.mouth(_b).project(camera), seen = p.z < 1 && Math.abs(p.x) < 1.05 && Math.abs(p.y) < 1.2;
+  el.classList.toggle('on', bubbleT > 0.25 && seen && !ui.busy);
+  if (!seen) return;
+  const w = el.offsetWidth, h = el.offsetHeight, x = (p.x * 0.5 + 0.5) * innerWidth, y = (-p.y * 0.5 + 0.5) * innerHeight;
+  el.style.transform = `translate(${Math.round(THREE.MathUtils.clamp(x - w / 2, 12, innerWidth - w - 12))}px, ${Math.round(Math.max(84, y - h - 12))}px)`;
+}
+// Spoken with a voice from the visitor's own device, when it has one for the language.
+const voice = {
+  pick() {
+    const want = { uz: ['uz', 'tr'], ru: ['ru'], en: ['en'] }[getLang()], all = globalThis.speechSynthesis?.getVoices() ?? [];
+    for (const l of want) { const v = all.filter((x) => x.lang.toLowerCase().startsWith(l) && x.localService !== false); if (v.length) return v.find((x) => /natural|zira|irina|samantha|milena|madina|yelda/i.test(x.name)) ?? v[0]; }
+    return null;
+  },
+  unlock() { try { globalThis.speechSynthesis?.getVoices(); if (settings.sound) (actx ||= new AudioContext()).resume(); } catch {} },
+  say(text) {
+    if (!settings.sound) return;
+    const v = this.pick();
+    if (!v) { sound('hi'); return; }
+    try { const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = 1.02; u.pitch = 1.08; u.volume = 0.9; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch {}
+  },
+};
+
+// Coming close earns another wave only now and then.
+const NEAR_CHANCE = 0.15, NEAR_REST = 45; // one time in seven or so, never twice within 45 s
+function updateSeller(dt) {
+  const at = app.started && !entry ? player.pos : _eye.set(camera.position.x, camera.position.z);
+  const arrived = seller.update(dt, at);
+  if (arrived && app.started && !entry && !ui.busy && seller.t - seller.lastWave > NEAR_REST && Math.random() < NEAR_CHANCE) greet('hi.near');
+}
+const _eye = new THREE.Vector2();
 
 app.onPanel = (open, byPointer) => {
   player.enabled = !open;
@@ -195,11 +275,9 @@ function flyToCart(id) {
   const slot = nearestSlot(id);
   if (!slot) return;
   const src = slot.obj;
-  const copy = src.clone();
-  copy.matrixAutoUpdate = true;
-  src.getWorldPosition(copy.position);
-  src.getWorldQuaternion(copy.quaternion);
-  copy.scale.copy(src.scale);
+  const copy = slot.make ? slot.make() : src.clone(); // boxed stock flies as one box
+  if (slot.make) { copy.position.copy(slot.at); if (slot.quat) copy.quaternion.copy(slot.quat); }
+  else { src.getWorldPosition(copy.position); src.getWorldQuaternion(copy.quaternion); copy.scale.copy(src.scale); }
   scene.add(copy);
   flyers.push({ obj: copy, t: 0, from: copy.position.clone(), s0: copy.scale.x });
 }
@@ -242,7 +320,14 @@ function sound(kind) {
   try {
     actx ||= new AudioContext();
     const now = actx.currentTime;
-    const notes = { add: [880, 1320], pay: [660, 880, 1320], open: [440, 660] }[kind] || [600];
+    if (kind === 'door' || kind === 'latch') { // air and hinge, or the click of the lock
+      const long = kind === 'door' ? 1.1 : 0.12, n = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain();
+      n.buffer = actx.createBuffer(1, Math.ceil(actx.sampleRate * long), actx.sampleRate); const d = n.buffer.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      f.type = kind === 'door' ? 'bandpass' : 'lowpass'; f.frequency.setValueAtTime(kind === 'door' ? 260 : 700, now); if (kind === 'door') f.frequency.linearRampToValueAtTime(620, now + long);
+      g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(kind === 'door' ? 0.06 : 0.16, now + long * 0.3); g.gain.exponentialRampToValueAtTime(0.0001, now + long);
+      n.connect(f).connect(g).connect(actx.destination); n.start(now); return;
+    }
+    const notes = { add: [880, 1320], pay: [660, 880, 1320], bell: [1568, 2093], hi: [784, 988, 1175] }[kind] || [600];
     notes.forEach((f, i) => {
       const o = actx.createOscillator(), g = actx.createGain();
       o.type = 'sine'; o.frequency.value = f;
@@ -297,11 +382,15 @@ let last = performance.now(), introT = 0, mapT = 0;
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (!app.started) {
-    // slow drift through the store behind the intro card
-    introT += dt * 0.06;
-    camera.position.set(Math.sin(introT) * 1.2 + 0.6, 1.65, 1.2 + Math.cos(introT * 0.7) * 1.2);
-    camera.rotation.set(-0.12, introT * 0.9, 0, 'YXZ');
+    // waiting on the pavement, looking in through the glass door
+    introT += dt * 0.25;
+    const wide = innerWidth > 760;
+    camera.position.set(DOOR.outside - 0.12 + Math.sin(introT) * 0.06, EYE, DOOR.z - (wide ? 0.25 : 0) + Math.cos(introT * 0.7) * 0.08);
+    camera.rotation.set(wide ? -0.02 : -0.16, -Math.PI / 2 + (wide ? 0.3 : 0) + Math.sin(introT * 0.8) * 0.03, 0, 'YXZ');
+  } else if (entry && !entry.done) {
+    walkIn(dt);
   } else {
+    if (entry) closeDoor(dt);
     player.update(dt);
     if (!ui.busy) setHover(pick());
     if (nav.update(dt, player.pos)) { $('#navbar').hidden = true; ui.toast(t('toast.arrived')); }
@@ -309,6 +398,8 @@ function loop(now) {
   }
   for (const s of store.spinners) s.rotation.y += dt * 0.35;
   updateFlyers(dt);
+  updateSeller(dt);
+  updateBubble(dt);
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
 }
