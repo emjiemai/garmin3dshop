@@ -509,8 +509,27 @@ export function buildStore(scene, { onProgress, quality = 'high' } = {}) {
     colliders.push({ minX: 0.35, maxX: 1.5, minZ: HALF - 0.6, maxZ: HALF }); mapRects.push({ minX: 0.35, maxX: 1.5, minZ: HALF - 0.6, maxZ: HALF, color: '#26282d' });
     const mz = HALF - 0.606;
     if (quality === 'high') {
-      const mirror = new Reflector(new THREE.PlaneGeometry(1.02, 1.16), { textureWidth: 640, textureHeight: 720, multisample: 2, color: '#b9bcc0' });
+      const mirror = new Reflector(new THREE.PlaneGeometry(1.02, 1.16), { textureWidth: 384, textureHeight: 438, multisample: 0, color: '#b9bcc0' });
       mirror.position.set(0.925, 1.36, mz); mirror.rotation.y = Math.PI; mirror.userData.live = true; root.add(mirror);
+      // The mirror draws the shop a second time. While you move it refreshes
+      // every frame: skipping frames made every 2nd or 3rd frame heavy, which
+      // reads as stutter. Standing still, a few times a second is enough (for
+      // the assistant's movements).
+      // Glass is left out of the reflection: it barely shows there and costs a
+      // draw per pane.
+      const reflect = mirror.onBeforeRender, seen = { pos: new THREE.Vector3(1e9, 0, 0), quat: new THREE.Quaternion(), age: 1e9 };
+      let glass = null; const hid = [];
+      mirror.onBeforeRender = (renderer, sc, cam, ...rest) => {
+        const moved = cam.position.distanceToSquared(seen.pos) > 1e-6 || 1 - Math.abs(cam.quaternion.dot(seen.quat)) > 1e-8;
+        const every = moved ? 1 : 12;
+        if (++seen.age < every) return;
+        seen.age = 0; seen.pos.copy(cam.position); seen.quat.copy(cam.quaternion);
+        if (!glass) { glass = []; root.traverse((o) => { if (o.isMesh && o !== mirror && o.material.transparent) glass.push(o); }); }
+        for (const o of glass) if (o.visible) { o.visible = false; hid.push(o); }
+        reflect(renderer, sc, cam, ...rest);
+        for (const o of hid) o.visible = true;
+        hid.length = 0;
+      };
     } else slab(root, 0.415, 1.435, 0.78, 1.94, mz, mz + 0.005, std('#9aa1a8', 0.02, 1), false);
 
     const g = south(2.14), U = 1.2, depth = 0.44, top = 2.08;
@@ -616,10 +635,33 @@ export function buildStore(scene, { onProgress, quality = 'high' } = {}) {
   key.shadow.bias = -0.0003; key.shadow.normalBias = 0.015;
   scene.add(key, key.target);
 
+  // Products never leave their stands (a copy flies to the cart), so a stand-in
+  // of each is baked into the shop below; the original stays, hidden, for
+  // aiming at and for making that copy.
+  for (const o of pickables) if (o.isGroup && o.userData.pid) {
+    const twin = o.clone(); twin.traverse((c) => { c.userData = {}; });
+    o.parent.add(twin); o.visible = false;
+  }
   // Bake everything that never changes into one mesh per material.
   const keep = new Set(pickables);
   root.updateMatrixWorld(true);
   mergeByMaterial(root, (o) => keep.has(o) || o.userData.live || (o.isMesh && o.material.transparent));
+  // Stacks of the same box, wherever they stand, become one instanced draw.
+  const stacks = new Map();
+  root.traverse((o) => { if (o.isInstancedMesh) { const k = o.geometry.uuid + o.material.uuid + (o.userData.pid || ''); if (!stacks.has(k)) stacks.set(k, []); stacks.get(k).push(o); } });
+  const m = new THREE.Matrix4();
+  for (const list of stacks.values()) {
+    if (list.length < 2) continue;
+    const all = new THREE.InstancedMesh(list[0].geometry, list[0].material, list.reduce((n, o) => n + o.count, 0));
+    let i = 0;
+    for (const o of list) {
+      for (let k = 0; k < o.count; k++) { o.getMatrixAt(k, m); all.setMatrixAt(i++, m.premultiply(o.matrixWorld)); }
+      o.removeFromParent(); const at = pickables.indexOf(o); if (at >= 0) pickables.splice(at, 1);
+    }
+    all.castShadow = all.receiveShadow = true; all.computeBoundingSphere();
+    if (list[0].userData.pid) { all.userData.pid = list[0].userData.pid; pickables.push(all); }
+    root.add(all);
+  }
 
   return { root, colliders, pickables, slots, spinners: [], door: leaf, mapRects, mapLabels, relabel: () => relabelers.forEach((fn) => fn()) };
 }

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { FontLoader } from 'three/examples/jsm/loaders/FontLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import fontJson from 'three/examples/fonts/helvetiker_bold.typeface.json';
+// Helvetiker Bold (from three.js), cut down to the letters the shop's signs use.
+import fontJson from './assets/letters.typeface.json';
 import { brandTex, sonarTex } from './art.js';
 
 // Props modelled from photos of the real shop. Units are metres, every prop
@@ -27,9 +28,17 @@ const put = (g, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
   const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true; g.add(m); return m;
 };
 const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-const R = (w, h, d, r = 0.01, s = 2) => new RoundedBoxGeometry(w, h, d, s, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
-const C = (a, b, h, s = 24) => new THREE.CylinderGeometry(a, b, h, s);
-const S = (r, w = 16, h = 12) => new THREE.SphereGeometry(r, w, h);
+// Detail follows size: a 3 mm knob needs 8 sides, not 24, and a 5 mm rounded
+// edge is a plain one from a metre away.
+const R = (w, h, d, r = 0.01, s = 2) => {
+  const rr = Math.min(r, w / 2.01, h / 2.01, d / 2.01);
+  return rr <= 0.004 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, rr <= 0.02 ? 1 : s, rr);
+};
+const C = (a, b, h, s = 24) => new THREE.CylinderGeometry(a, b, h, Math.max(6, Math.min(s, Math.round(Math.max(a, b) * 300))));
+const S = (r, w = 16, h = 12) => {
+  const k = Math.min(1, Math.max(0.4, r * 25));
+  return new THREE.SphereGeometry(r, Math.max(6, Math.round(w * k)), Math.max(4, Math.round(h * k)));
+};
 const rnd = (a = 1, b = 0) => b + Math.random() * (a - b);
 
 // A rod between two points.
@@ -67,7 +76,7 @@ export function letters(text, height, depth, mat, { spacing = 0.06, bevel = 0, w
 
 // ── Christmas ───────────────────────────────────────────
 function needles(list, color, rough = 0.9, soft = false) {
-  const inst = new THREE.InstancedMesh(soft ? new THREE.SphereGeometry(0.62, 7, 5) : new THREE.ConeGeometry(1, 1, 5), std(color, rough), list.length);
+  const inst = new THREE.InstancedMesh(soft ? new THREE.IcosahedronGeometry(0.62, 0) : new THREE.ConeGeometry(1, 1, 5, 1, true), std(color, rough), list.length); // the base of a needle hides in the branch
   const o = new THREE.Object3D(), up = THREE.Object3D.DEFAULT_UP, d = new THREE.Vector3();
   list.forEach(([x, y, z, dx, dy, dz, len, r], i) => {
     d.set(dx, dy, dz).normalize();

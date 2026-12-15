@@ -151,7 +151,7 @@ export class UI {
   cardHTML(p) {
     const inCart = cart.qty(p.id);
     return `<article class="card">
-      <button class="card-thumb" data-info="${p.id}" aria-label="${esc(p.name)}"><img src="${this.app.thumbs.get(p.id) || ''}" alt="">${p.old ? `<span class="off">−${Math.round((1 - p.price / p.old) * 100)}%</span>` : ''}</button>
+      <button class="card-thumb" data-info="${p.id}" aria-label="${esc(p.name)}"><img src="${this.app.thumbs.get(p.id) || ''}" data-thumb="${p.id}" alt="">${p.old ? `<span class="off">−${Math.round((1 - p.price / p.old) * 100)}%</span>` : ''}</button>
       <div class="card-info">
         <div class="card-price num ${p.old ? 'sale' : ''}">${priceHTML(p)}</div>
         <div class="card-name">${esc(p.name)}</div>
@@ -194,7 +194,7 @@ export class UI {
     $('#c-saved').parentElement.hidden = !saved;
     $('#c-total').textContent = money(total);
     $('#lines').innerHTML = cart.lines().map(({ p, qty }) => `<li class="line">
-      <img src="${this.app.thumbs.get(p.id) || ''}" alt="">
+      <img src="${this.app.thumbs.get(p.id) || ''}" data-thumb="${p.id}" alt="">
       <div><div class="line-name">${esc(p.name)}</div><div class="muted small">${fmt(p.price)} ${t('sum')}</div></div>
       <div class="line-sum num">${p.old ? `<s>${fmt(p.old * qty)}</s>` : ''}${fmt(p.price * qty)}</div>
       <div class="line-ctl">

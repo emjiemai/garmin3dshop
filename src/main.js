@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { PRODUCTS, productById } from './catalog.js';
 import { buildStore, SPAWN, COUNTER, SELLER, DOOR } from './store.js';
-import { Seller } from './seller.js';
+import { Seller, loadSellerPhoto } from './seller.js';
 import { setMaxAniso } from './textures.js';
 import { Player } from './player.js';
 import { Nav } from './nav.js';
@@ -33,6 +33,11 @@ const saveSettings = () => {
 };
 
 // ── renderer / scene ─────────────────────────────────
+// Spot and point lights reach only part of the shop. Skip the shading maths
+// for pixels a light cannot reach (outside its cone or range), instead of
+// working it out and multiplying by zero.
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replaceAll(
+  '\t\tRE_Direct( directLight,', '\t\tif ( directLight.visible ) RE_Direct( directLight,');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -49,9 +54,37 @@ scene.environmentIntensity = 0.3;
 
 const camera = new THREE.PerspectiveCamera(66, innerWidth / innerHeight, 0.03, 60);
 
+// Resolution follows the frame rate: when frames come slowly the shop is drawn
+// with fewer pixels (and upscaled), and sharpens again once there is headroom.
+// A change is applied just before a frame is drawn (resizing the canvas wipes
+// it, and a wiped canvas must never reach the screen). Once a sharper setting
+// proves too slow it becomes the ceiling, so the picture does not keep
+// flipping between two sizes; the ceiling is retried every half minute.
+const res = { max: 1, scale: 1, ceil: 1, t: 0, frames: 0, good: 0, since: 0, up: false, hold: false, next: 0 };
+const pixelRatio = () => Math.max(0.5, res.max * res.scale);
+function adaptResolution(dt) {
+  if (dt > 0.25 || document.hidden || res.hold) { res.t = res.frames = 0; return; } // a stall or a background tab says nothing
+  res.t += dt; res.frames++; res.since += dt;
+  if (res.since > 30 && res.ceil < 1) { res.ceil = Math.min(1, res.ceil + 0.05); res.since = 0; }
+  if (res.t < 1) return;
+  const fps = res.frames / res.t; res.t = res.frames = 0;
+  let next = res.scale;
+  if (fps < 48) {
+    if (res.up && res.since < 8) res.ceil = res.scale - 0.01; // went up a moment ago and it was too much
+    next = Math.max(0.55, res.scale - (fps < 32 ? 0.15 : 0.08)); res.good = 0; res.since = 0; res.up = false;
+  } else if (fps > 57 && ++res.good >= 3 && res.scale + 0.05 <= res.ceil) { next = res.scale + 0.05; res.good = 0; res.since = 0; res.up = true; }
+  if (next !== res.scale) res.next = next;
+}
+function applyResolution() {
+  if (!res.next) return;
+  res.scale = res.next; res.next = 0;
+  renderer.setPixelRatio(pixelRatio()); renderer.setSize(innerWidth, innerHeight, false);
+}
+
 function applySettings() {
   const high = settings.gfx === 'high';
-  renderer.setPixelRatio(Math.min(devicePixelRatio, high ? 2 : 1));
+  res.max = Math.min(devicePixelRatio, high ? 2 : 1); res.scale = res.ceil = 1; res.next = 0;
+  renderer.setPixelRatio(pixelRatio());
   renderer.shadowMap.enabled = high;
   renderer.shadowMap.needsUpdate = true;
   scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
@@ -80,6 +113,7 @@ const app = {
 };
 
 async function init() {
+  const sellerPhoto = loadSellerPhoto();
   await Promise.race([
     Promise.all(['700 40px "Barlow Condensed"', '600 40px "Barlow Condensed"', '500 40px "Barlow Condensed"', '500 30px Barlow'].map((f) => document.fonts.load(f))),
     new Promise((r) => setTimeout(r, 2500)),
@@ -87,7 +121,8 @@ async function init() {
   setLoad(0.05); await frame();
   const T0 = performance.now();
   store = buildStore(scene, { onProgress: setLoad, quality: settings.gfx });
-  seller = new Seller(SELLER); scene.add(seller.root);
+  const photo = await sellerPhoto;
+  seller = new Seller(SELLER, photo); seller.root.visible = !!photo; scene.add(seller.root);
   const T1 = performance.now();
   await frame();
   player = new Player(camera, canvas, store.colliders);
@@ -95,10 +130,8 @@ async function init() {
   nav = new Nav(scene, store.colliders);
   preview = new Preview($('#pd-canvas'));
   app.preview = preview;
-  const T2 = performance.now();
-  thumbs = preview.thumbnails(PRODUCTS);
-  const T3 = performance.now();
-  app.thumbs = thumbs;
+  const T2 = performance.now(), T3 = T2;
+  thumbs = app.thumbs;
   setLoad(0.95); await frame();
 
   app.map = { rects: store.mapRects, labels: store.mapLabels };
@@ -110,11 +143,19 @@ async function init() {
     $('#lookhint').hidden = locked || ui.busy || !app.started || ui.isTouch;
   };
   if (ui.isTouch) bindTouch();
-  if (import.meta.env.DEV) window.__g3d = { player, nav, store, ui, app, camera, renderer, pick, scene, seller, greet };
+  if (import.meta.env.DEV) window.__g3d = { res, pixelRatio, player, nav, store, ui, app, camera, renderer, pick, scene, seller, greet };
   // warm up shaders so entering is smooth
   camera.position.set(DOOR.outside, EYE, DOOR.z); renderer.compile(scene, camera);
-  if (import.meta.env.DEV) console.info(`[g3d] store ${(T1-T0)|0}ms, thumbs ${(T3-T2)|0}ms, compile ${(performance.now()-T3)|0}ms`);
+  // send every picture to the graphics card now, not the first time it comes
+  // into view (that caused a freeze when turning to face a new wall)
+  scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap', 'alphaMap']) if (m[k]?.isTexture) renderer.initTexture(m[k]); });
+  if (import.meta.env.DEV) console.info(`[g3d] store ${(T1-T0)|0}ms, compile ${(performance.now()-T3)|0}ms, ready at ${performance.now()|0}ms`);
   setLoad(1);
+  // catalogue pictures, drawn in the background while the visitor looks at the intro
+  preview.thumbnails(PRODUCTS, (id, url) => {
+    thumbs.set(id, url);
+    document.querySelectorAll(`img[data-thumb="${id}"]`).forEach((img) => { img.src = url; });
+  });
   $('#load').hidden = true;
   $('#enter').hidden = false;
   requestAnimationFrame(loop);
@@ -276,6 +317,7 @@ function flyToCart(id) {
   if (!slot) return;
   const src = slot.obj;
   const copy = slot.make ? slot.make() : src.clone(); // boxed stock flies as one box
+  copy.visible = true; // the original on the stand is hidden: a baked stand-in is what you see
   if (slot.make) { copy.position.copy(slot.at); if (slot.quat) copy.quaternion.copy(slot.quat); }
   else { src.getWorldPosition(copy.position); src.getWorldQuaternion(copy.quaternion); copy.scale.copy(src.scale); }
   scene.add(copy);
@@ -380,7 +422,7 @@ function bindTouch() {
 // ── loop ─────────────────────────────────────────────
 let last = performance.now(), introT = 0, mapT = 0;
 function loop(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
   if (!app.started) {
     // waiting on the pavement, looking in through the glass door
     introT += dt * 0.25;
@@ -400,7 +442,9 @@ function loop(now) {
   updateFlyers(dt);
   updateSeller(dt);
   updateBubble(dt);
+  applyResolution();
   renderer.render(scene, camera);
+  if (app.started) adaptResolution(raw);
   requestAnimationFrame(loop);
 }
 

@@ -264,3 +264,64 @@ function hexA(hex, a) {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
 }
+
+// ── fēnix 8 (from shop photos) ──────────────────────────
+// The AMOLED face as shown on the display units: three ring gauges on the
+// left, big two-tone time, date with battery, two green arcs on the right.
+export function fenixFaceTex(res = 512) {
+  return canvasTex(res, res, (g) => {
+    const W = 512; g.scale(res / W, res / W);
+    const c = W / 2, R = 256, G = '#43d15a', dim = '#2c5e35';
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, W);
+    g.lineCap = 'round';
+    // long arcs on the right: top one runs from 12 toward 3, lower one from 3 toward 6
+    const arc = (r, a0, a1, col, w) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.arc(c, c, r, a0, a1); g.stroke(); };
+    arc(R * 0.86, -Math.PI * 0.43, -Math.PI * 0.06, dim, 6); arc(R * 0.86, -Math.PI * 0.43, -Math.PI * 0.2, G, 6);
+    arc(R * 0.86, Math.PI * 0.08, Math.PI * 0.42, dim, 6); arc(R * 0.86, Math.PI * 0.08, Math.PI * 0.27, G, 6);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `600 22px ${FONT}`; g.fillStyle = '#cfd4cf';
+    g.fillText('88', c + R * 0.17, c - R * 0.8); g.fillText('200', c + R * 0.12, c + R * 0.83);
+    g.fillStyle = G; g.beginPath(); g.arc(c + R * 0.02, c - R * 0.8, 7, 0, Math.PI * 2); g.fill();
+    // ring gauges
+    const gauge = (x, y, val, sub, p) => {
+      const r = R * 0.27;
+      g.lineWidth = 5; g.strokeStyle = '#2b2f2c'; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = G; g.beginPath(); g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p); g.stroke();
+      g.fillStyle = G; g.beginPath(); g.arc(x, y - r * 0.5, 6, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#f2f4f2'; g.font = `600 ${sub ? 34 : 40}px ${FONT}`; g.fillText(val, x, y + (sub ? 0 : 6));
+      if (sub) { g.font = `600 20px ${FONT}`; g.fillStyle = '#c9cec9'; g.fillText(sub, x, y + 30); }
+    };
+    gauge(c - R * 0.22, c - R * 0.43, '82', 'HIGH', 0.62);
+    gauge(c - R * 0.52, c, '80', '', 0.8);
+    gauge(c - R * 0.2, c + R * 0.53, '7300', '', 0.73);
+    // name, time, seconds, date
+    g.font = `600 30px ${FONT}`; g.fillStyle = '#e8ebe8';
+    g.save(); g.translate(c + R * 0.4, c - R * 0.33); g.letterSpacing = '4px'; g.fillText('FĒNIX', 0, 0); g.restore();
+    g.font = `500 118px ${FONT}`; g.textAlign = 'right'; g.fillStyle = '#f4f5f4'; g.fillText('10', c + R * 0.27, c + 4);
+    g.textAlign = 'left'; g.fillStyle = G; g.fillText('10', c + R * 0.28, c + 4);
+    g.font = `500 34px ${FONT}`; g.fillStyle = '#cfd4cf'; g.fillText('38', c + R * 0.78, c - 2);
+    g.font = `600 32px ${FONT}`; g.fillStyle = '#e8ebe8'; g.fillText('SAT 01', c + R * 0.2, c + R * 0.36);
+    g.fillStyle = G; rr(g, c - R * 0.02, c + R * 0.36 - 8, 30, 16, 3); g.fill();
+  });
+}
+
+// Black minute ring printed under the bezel: ticks every minute, numbers every
+// five. Mapped flat onto a ring whose outer edge is the texture's edge.
+export function minuteRingTex(res = 512, inner = 0.91) {
+  return canvasTex(res, res, (g) => {
+    const W = 512; g.scale(res / W, res / W);
+    const c = W / 2;
+    g.fillStyle = '#0c0d0e'; g.fillRect(0, 0, W, W);
+    g.fillStyle = '#e9ecef'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const rIn = c * inner, rOut = c;
+    for (let i = 0; i < 60; i++) {
+      const a = (i / 60) * Math.PI * 2, s = Math.sin(a), k = -Math.cos(a);
+      if (i % 5) {
+        g.save(); g.translate(c + s * (rOut - 6), c + k * (rOut - 6)); g.rotate(a); g.fillRect(-1.2, -3, 2.4, 6); g.restore();
+      } else {
+        g.save(); g.translate(c + s * (rIn + rOut) / 2, c + k * (rIn + rOut) / 2); g.rotate(a);
+        g.font = `600 ${Math.round((rOut - rIn) * 0.62)}px ${FONT}`; g.fillText(String(i === 0 ? 60 : i), 0, 0); g.restore();
+      }
+    }
+  });
+}

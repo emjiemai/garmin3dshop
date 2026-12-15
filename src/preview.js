@@ -41,23 +41,33 @@ export class Preview {
     this.cam.updateProjectionMatrix();
   }
 
-  thumbnails(products, size = 256) {
-    this.r.setPixelRatio(1);
-    this.r.setSize(size, size, false);
-    this.cam.aspect = 1;
-    const out = new Map();
-    products.forEach((p, i) => {
+  // Catalogue pictures are drawn a few at a time in spare moments after the
+  // shop is up, so they never hold up loading. Each one is handed to onEach as
+  // it is ready; asking for the 3D viewer first finishes the rest at once.
+  thumbnails(products, onEach, size = 256) {
+    const todo = products.map((p, i) => [p, i]);
+    const one = () => {
+      const [p, i] = todo.shift();
+      this.r.setPixelRatio(1); this.r.setSize(size, size, false); this.cam.aspect = 1;
       const obj = buildProduct(p, i);
       obj.rotation.y = -0.35;
       this.frame(obj);
       this.r.render(this.scene, this.cam);
-      out.set(p.id, this.canvas.toDataURL('image/webp', 0.85));
-    });
-    this.holder.clear();
-    return out;
+      this.canvas.toBlob((b) => b && onEach(p.id, URL.createObjectURL(b)), 'image/webp', 0.85);
+      if (!todo.length) { this.holder.clear(); this.finish = null; }
+    };
+    const idle = window.requestIdleCallback ?? ((f) => setTimeout(() => f({ timeRemaining: () => 8 }), 16));
+    const step = (deadline) => {
+      if (!todo.length) return; // the 3D viewer already finished them
+      do one(); while (todo.length && deadline.timeRemaining() > 6);
+      if (todo.length) idle(step, { timeout: 200 });
+    };
+    this.finish = () => { while (todo.length) one(); };
+    idle(step, { timeout: 200 });
   }
 
   show(p) {
+    this.finish?.();
     const obj = buildProduct(p, 7, { hires: true });
     this.frame(obj, 0.25);
     this.obj = obj;
