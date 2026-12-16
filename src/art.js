@@ -286,3 +286,41 @@ export function brandTex(text, color, { w = 512, h = 96, weight = 700, bg = null
     g.save(); const m = g.measureText(text).width, k = Math.min(1, (w * 0.96) / m); g.translate(w / 2, h / 2 + h * 0.05); g.scale(k, 1); g.fillText(text, 0, 0); g.restore();
   });
 }
+
+// Product-line logos for the cabinet tops: drawn in the shop's own fonts as a
+// stand-in, each with its own look, not the official artwork.
+export function logoTex(name) {
+  const W = 936, Hh = 248;
+  return canvasTex(W, Hh, (g) => {
+    g.fillStyle = '#f5f5f3'; g.fillRect(0, 0, W, Hh);
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    const fit = (text, max) => { const m = g.measureText(text).width; return Math.min(1, max / m); };
+    const draw = (text, x, y, max) => { const k = fit(text, max); g.save(); g.translate(x, y); g.scale(k, 1); g.fillText(text, 0, 0); g.restore(); };
+    if (name === 'fēnix') {
+      // heavy lowercase, tight, with a bold bar for the macron
+      g.fillStyle = '#121316'; g.font = `600 196px ${FONT_BODY}`; g.letterSpacing = '-4px';
+      draw('fenix', W / 2, 178, 760);
+      const k = fit('fenix', 760), w = g.measureText('fenix').width * k, e = g.measureText('f').width * k;
+      g.fillRect(W / 2 - w / 2 + e + 8, 44, 66, 15);
+    } else if (name === 'Forerunner') {
+      // condensed italic capitals with three running stripes in front
+      g.fillStyle = '#007cc3';
+      for (let i = 0; i < 3; i++) { g.beginPath(); const x = 74 + i * 30; g.moveTo(x + 22, 64); g.lineTo(x + 38, 64); g.lineTo(x + 16, 184); g.lineTo(x, 184); g.closePath(); g.fill(); }
+      g.fillStyle = '#121316'; g.font = `italic 700 150px ${FONT}`; g.letterSpacing = '3px';
+      draw('FORERUNNER', W / 2 + 60, 178, 690);
+    } else if (name === 'vívoactive') {
+      // rounded lowercase, "vívo" dark and "active" in teal
+      g.font = `500 168px ${FONT_BODY}`; g.letterSpacing = '0px'; g.textAlign = 'left';
+      const a = 'vívo', b = 'active', wa = g.measureText(a).width, wb = g.measureText(b).width, k = Math.min(1, 820 / (wa + wb)), x0 = W / 2 - ((wa + wb) * k) / 2;
+      g.save(); g.translate(x0, 172); g.scale(k, 1); g.fillStyle = '#121316'; g.fillText(a, 0, 0); g.fillStyle = '#0a9aa6'; g.fillText(b, wa, 0); g.restore();
+    } else if (name === 'Venu') {
+      // thin, widely spaced capitals over a fine rule
+      g.fillStyle = '#121316'; g.font = `400 150px ${FONT_BODY}`; g.letterSpacing = '46px';
+      draw('VENU', W / 2 + 23, 170, 800);
+      g.fillRect(W / 2 - 110, 200, 220, 4);
+    } else {
+      g.fillStyle = '#121316'; g.font = `600 168px ${FONT_BODY}`; draw(name, W / 2, 172, 800);
+    }
+    g.letterSpacing = '0px';
+  });
+}

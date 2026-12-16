@@ -208,8 +208,14 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0f12; ove
 .row.total .num { font-size: 32px; }
 
 /* checkout */
-.co { display: flex; flex-direction: column; gap: 14px; }
-.co-lines { max-height: 220px; overflow: auto; }
+.co { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.co > * { flex-shrink: 0; }
+.co-lines { max-height: 160px; overflow: auto; }
+.field { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: var(--muted, #6b7280); }
+.field input, .field textarea { font: inherit; font-size: 15px; font-weight: 500; color: #111; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; resize: vertical; }
+.field input:focus, .field textarea:focus { outline: 3px solid var(--sky); outline-offset: -1px; border-color: transparent; }
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.co-err { color: #c62828; font-weight: 600; font-size: 14px; margin: 0; }
 .co-lines li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px dashed var(--line); }
 .seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--mist); }
 .seg label { flex: 1; }

@@ -34,7 +34,10 @@ export class UI {
     $('#q').addEventListener('input', () => this.renderSearch());
     $('#c-checkout').addEventListener('click', () => this.openPanel('p-checkout'));
     $('#c-way').addEventListener('click', () => { this.close(true); app.wayToCounter(); });
-    $('#co-pay').addEventListener('click', () => this.pay());
+    $('#co-form').addEventListener('submit', (e) => { e.preventDefault(); this.pay(); });
+    $$('#co-form [name=ship]').forEach((r) => r.addEventListener('change', () => { $('#co-addr-f').hidden = $('#co-form').ship.value !== 'delivery'; }));
+    $$('#co-form input, #co-form textarea').forEach((el) => el.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); })); // typing must not walk or take
+    $('#co-form').addEventListener('input', () => { $('#co-err').hidden = true; });
     $('#pd-add').addEventListener('click', () => { this.app.take(this.pdId, { fromUI: true }); this.renderProduct(this.pdId); });
     $('#pd-way').addEventListener('click', () => { const id = this.pdId; this.close(true); app.showWay(id); });
 
@@ -217,15 +220,31 @@ export class UI {
     const lines = cart.lines();
     $('#co-lines').innerHTML = lines.map(({ p, qty }) => `<li><span>${esc(p.name)} × ${qty}</span><b class="num">${fmt(p.price * qty)}</b></li>`).join('') || `<li class="muted">${t('cart.empty')}</li>`;
     $('#co-total').textContent = money(cart.totals().total);
-    $('#co-pay').disabled = !lines.length;
+    $('#co-pay').disabled = !lines.length || this.sending;
+    $('#co-err').hidden = true;
   }
-  pay() {
-    if (!cart.count()) return;
-    $('#co-num').textContent = 'G3D-' + Math.floor(100000 + Math.random() * 899999);
-    cart.clear();
-    $('#co-form').hidden = true;
-    $('#co-done').hidden = false;
-    this.app.sound('pay');
+  // Sends the order to /api/order (see api/order.js), which forwards it to the shop.
+  async pay() {
+    if (!cart.count() || this.sending) return;
+    const f = $('#co-form'), err = $('#co-err'), btn = $('#co-pay');
+    const data = { name: f.name.value.trim(), phone: f.phone.value.trim(), ship: f.ship.value, address: f.address.value.trim(),
+      note: f.note.value.trim(), website: f.website.value, lang: getLang(), items: cart.lines().map(({ p, qty }) => ({ id: p.id, qty })) };
+    const fail = (key, field) => { err.textContent = t('co.err.' + key); err.hidden = false; if (field) f[field].focus(); };
+    if (data.name.length < 2) return fail('name', 'name');
+    if (!/^[+\d\s()-]{7,}$/.test(data.phone) || data.phone.replace(/\D/g, '').length < 9) return fail('phone', 'phone');
+    if (data.ship === 'delivery' && data.address.length < 5) return fail('address', 'address');
+    err.hidden = true; this.sending = true; btn.disabled = true; btn.firstElementChild.textContent = t('co.sending');
+    try {
+      const r = await fetch('/api/order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok || !out.ok) return fail(['name', 'phone', 'address', 'items'].includes(out.error) ? out.error : 'net', ['name', 'phone', 'address'].includes(out.error) ? out.error : null);
+      $('#co-num').textContent = out.number;
+      cart.clear(); f.note.value = '';
+      f.hidden = true; $('#co-done').hidden = false;
+      this.app.sound('pay');
+    } catch { fail('net'); } finally {
+      this.sending = false; btn.disabled = !cart.count(); btn.firstElementChild.textContent = t('co.pay');
+    }
   }
 
   // ── settings ───────────────────────────────────────

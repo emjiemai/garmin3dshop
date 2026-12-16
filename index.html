@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d0f12">
-<meta name="description" content="Garmin 3D store: walk the floor, look at watches up close, fill your cart (demo).">
+<meta name="description" content="Garmin 3D store: walk the floor, look at watches up close, fill your cart and order.">
 <title>Garmin 3D</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d0f12'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%2316a3ff' stroke-width='3'/%3E%3C/svg%3E">
 </head>
@@ -142,20 +142,27 @@
         <h2 data-i18n="co.title"></h2>
         <button class="close" data-close><kbd>Esc</kbd><svg class="ico"><use href="#i-close"/></svg></button>
       </header>
-      <div class="sheet-body co" id="co-form">
+      <form class="sheet-body co" id="co-form" novalidate>
         <ul class="co-lines" id="co-lines"></ul>
+        <div class="row total"><span data-i18n="cart.total"></span><span class="num" id="co-total"></span></div>
+        <label class="field"><span data-i18n="co.name"></span><input id="co-name" name="name" autocomplete="name" maxlength="100" required></label>
+        <label class="field"><span data-i18n="co.phone"></span><input id="co-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="40" value="+998 " required></label>
         <div class="seg" role="radiogroup">
           <label><input type="radio" name="ship" value="pickup" checked><span data-i18n="co.pickup"></span></label>
           <label><input type="radio" name="ship" value="delivery"><span data-i18n="co.delivery"></span></label>
         </div>
-        <div class="row total"><span data-i18n="cart.total"></span><span class="num" id="co-total"></span></div>
-        <button class="btn btn-l wide" id="co-pay"><span data-i18n="co.pay"></span></button>
+        <label class="field" id="co-addr-f" hidden><span data-i18n="co.address"></span><input id="co-address" name="address" autocomplete="street-address" maxlength="300"></label>
+        <label class="field"><span data-i18n="co.comment"></span><textarea id="co-note" name="note" rows="2" maxlength="500"></textarea></label>
+        <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <p class="co-err" id="co-err" role="alert" hidden></p>
+        <button class="btn btn-l wide" id="co-pay" type="submit"><span data-i18n="co.pay"></span></button>
         <p class="muted small center" data-i18n="co.note"></p>
-      </div>
+      </form>
       <div class="sheet-body co done" id="co-done" hidden>
         <div class="tick"><svg class="ico"><use href="#i-check"/></svg></div>
         <h3 data-i18n="co.done"></h3>
         <p><span data-i18n="co.order"></span>: <b class="num" id="co-num"></b></p>
+        <p class="muted" data-i18n="co.call"></p>
         <button class="btn wide" data-close><span data-i18n="co.continue"></span></button>
       </div>
     </div>
