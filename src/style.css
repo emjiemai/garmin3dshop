@@ -138,7 +138,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0f12; ove
 .sheet-head .muted { color: #9aa3ad; }
 .close { display: flex; align-items: center; gap: 8px; margin-left: auto; min-height: 40px; padding: 0 8px; border-radius: 10px; }
 .close:hover { background: rgba(255,255,255,.12); }
-.sheet-body { padding: 20px 22px; }
+/* The page itself never scrolls (swipes drive the 3D view), so every sheet
+   scrolls inside its own body, and only vertically by touch. */
+.sheet-body { padding: 20px 22px; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.sheet-body.split, .sheet-body.mapwrap { overflow: hidden; }
+.sheet-body.mapwrap { touch-action: none; }
+.scroll, .lines, .co-lines { touch-action: pan-y; }
 .sheet-foot { display: flex; align-items: center; gap: 16px; justify-content: space-between; padding: 14px 22px; border-top: 1px solid var(--line); }
 .sheet-foot p { max-width: 50ch; }
 
@@ -261,10 +266,21 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0f12; ove
   .cats { display: flex; gap: 6px; overflow-x: auto; border: 0; border-bottom: 1px solid var(--line); }
   .cats button { width: auto; white-space: nowrap; }
   .cats .n { display: none; }
-  .sheet-head { flex-wrap: wrap; }
+  .sheet-head { flex-wrap: wrap; padding: 10px 10px 10px 18px; }
+  .sheet-head h2 { flex: 1 1 0; min-width: 0; white-space: normal; font-size: 22px; }
   .searchbox { order: 3; flex-basis: 100%; max-width: none; }
   .pd, .settings { grid-template-columns: 1fr; }
-  .pd-view { max-height: 40vh; }
+  .pd { display: flex; flex-direction: column; gap: 14px; }
+  .pd > * { flex: none; }
+  .pd-view { width: 100%; height: clamp(160px, 34vh, 320px); aspect-ratio: auto; }
+  /* on a phone the price and Buy button stay pinned to the bottom of the card */
+  .sheet-body.pd { padding-bottom: 0; }
+  .pd-info { gap: 10px; }
+  .pd-price, .pd-actions { position: sticky; z-index: 1; background: var(--paper); }
+  .pd-price { bottom: 64px; padding-top: 10px; box-shadow: 0 -10px 14px -6px rgba(0,0,0,.08); }
+  .pd-actions { bottom: 0; margin-top: 0; padding: 10px 0 14px; }
+  .pd-actions .btn { flex: 1; }
+  .cats { touch-action: pan-x; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .minimap { width: 104px; height: 104px; }
   .minimap kbd { display: none; }
