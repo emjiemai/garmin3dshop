@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { smartBike } from './decor.js';
-import { hasPhoto, photoProduct, photoCard } from './photos.js';
+import { hasPhoto, photoProduct, photoCard, watchTraits, solidDevice } from './photos.js';
 import { watchFaceTex, fenixFaceTex, minuteRingTex, mapScreenTex, dataScreenTex, handheldScreenTex, strikerScreenTex, monoScreenTex, canvasTex, FONT } from './textures.js';
 
 // Every model is built facing +z with its base resting on y = 0, so the
@@ -18,6 +18,9 @@ const metal = (c) => std(c, 0.32, 0.75);
 const plastic = (c) => std(c, 0.55, 0.05);
 const rubber = (c) => std(c, 0.85, 0);
 const STAND = () => std('#f3f4f6', 0.35, 0);
+// Display furniture (pucks, necks, holder blocks) is tagged, so a product taken
+// off the counter flies to the cart on its own and its stand stays behind.
+const stand = (o) => { o.userData.stand = true; return o; };
 
 function screenMat(tex, glow = 1) {
   return new THREE.MeshStandardMaterial({ color: '#050505', emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: glow, roughness: 0.06, metalness: 0.1 });
@@ -69,7 +72,7 @@ function puck(r = 0.0235, h = 0.026, clip = true) {
   const base = cyl(r, r * 1.04, h, STAND(), 36); base.position.y = h / 2; g.add(base);
   const seam = cyl(r * 1.045, r * 1.045, 0.0008, std('#b9bcc0', 0.6), 36); seam.position.y = h * 0.62; g.add(seam);
   if (clip) { const c = box(0.04, 0.005, 0.007, 0.002, STAND()); c.position.set(0, 0.083, 0.012); g.add(c); }
-  return g;
+  return stand(g);
 }
 
 // What each line really carries: how many buttons and where (Forerunner, fēnix
@@ -111,16 +114,21 @@ function buildWatch(p, seed) {
   const spec = watchSpec(p.id);
   const r = L.size / 2000, T = 0.0125; // case radius, case thickness
   const bw = Math.min(0.022, r * 0.92), bt = 0.0026; // strap width and thickness
-  const caseMat = spec.polymer ? plastic(L.case) : metal(L.case), bezelMat = metal(L.bezel);
-  const tex = watchFaceTex(L, seed, faceRes);
-  const glow = L.face === 'mip' ? 0.55 : L.face === 'classic' ? 0.8 : 1.0;
+  // a real colourway: a satin finish, so the colour read off the photo shows as it does there
+  const caseMat = L.dial ? std(L.case, 0.4, 0.25) : spec.polymer ? plastic(L.case) : metal(L.case), bezelMat = L.dial ? std(L.bezel, 0.32, 0.4) : metal(L.bezel);
+  // a real colourway brings its own screen, cut from its photo
+  const tex = L.dial ?? watchFaceTex(L, seed, faceRes);
+  const glow = L.dial ? 0.95 : L.face === 'mip' ? 0.55 : L.face === 'classic' ? 0.8 : 1.0;
+  // a photo dial already carries its light: shown unlit, so the room cannot grey it
+  const faceMat = L.dial ? new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, color: '#ededed' }) : null;
 
   // display block and strap: the case sits on the flat top run of the strap
   const halfY = r + 0.003, halfZ = 0.019;
   const wrist = new THREE.Group();
-  const blockMat = STAND();
-  const block = new THREE.Mesh(new THREE.ExtrudeGeometry(roundedRect(halfY * 2, halfZ * 2, 0.011), { depth: bw * 1.5, bevelEnabled: true, bevelThickness: 0.0015, bevelSize: 0.0015, bevelSegments: 1, curveSegments: seg(10, 4) }), blockMat);
-  block.geometry.translate(0, 0, -bw * 0.75); block.geometry.rotateY(Math.PI / 2); block.geometry.rotateX(Math.PI / 2);
+  // the strap wraps the block, hiding it, the way the shop's holders are dressed
+  const blockMat = STAND(), BLOCK = 0.86;
+  const block = stand(new THREE.Mesh(new THREE.ExtrudeGeometry(roundedRect(halfY * 2, halfZ * 2, 0.011), { depth: bw * BLOCK, bevelEnabled: true, bevelThickness: 0.0015, bevelSize: 0.0015, bevelSegments: 1, curveSegments: seg(10, 4) }), blockMat));
+  block.geometry.translate(0, 0, -bw * BLOCK / 2); block.geometry.rotateY(Math.PI / 2); block.geometry.rotateX(Math.PI / 2);
   wrist.add(block);
   const strapMat = rubber(L.strap);
   wrist.add(displayStrap(halfY, halfZ, bt, bw, strapMat));
@@ -139,7 +147,7 @@ function buildWatch(p, seed) {
     c.geometry.translate(0, 0, -T * 0.4); head.add(c);
     const glass = new THREE.Mesh(new THREE.ShapeGeometry(roundedRect(w * 0.95, h * 0.95, w * 0.23), seg(12, 6)), std('#08090b', 0.08, 0.4));
     glass.position.z = T / 2 + 0.0004; head.add(glass);
-    const scr = new THREE.Mesh(new THREE.ShapeGeometry(roundedRect(w * 0.84, h * 0.84, w * 0.18), seg(12, 6)), screenMat(tex, glow));
+    const scr = new THREE.Mesh(new THREE.ShapeGeometry(roundedRect(w * 0.84, h * 0.84, w * 0.18), seg(12, 6)), (faceMat ?? screenMat(tex, glow)));
     const uv = scr.geometry.attributes.uv, pos = scr.geometry.attributes.position;
     for (let k = 0; k < uv.count; k++) uv.setXY(k, pos.getX(k) / (w * 0.84) + 0.5, pos.getY(k) / (h * 0.84) + 0.5);
     scr.position.z = T / 2 + 0.0006; head.add(scr);
@@ -149,12 +157,17 @@ function buildWatch(p, seed) {
   } else if (L.shape === 'rugged') {
     const c = box(r * 2.1, r * 2.1, T * 1.25, r * 0.42, spec.polymer ? plastic(L.case) : caseMat, 4);
     head.add(c);
-    const scr = new THREE.Mesh(new THREE.CircleGeometry(r * 0.74, seg(48, 20)), screenMat(tex, glow));
+    if (L.dial) { // the photo's screen already shows the little round window
+      const scr = new THREE.Mesh(new THREE.CircleGeometry(r * 0.88, seg(48, 20)), (faceMat ?? screenMat(tex, glow)));
+      scr.position.z = T * 0.64; head.add(scr);
+    } else {
+    const scr = new THREE.Mesh(new THREE.CircleGeometry(r * 0.74, seg(48, 20)), (faceMat ?? screenMat(tex, glow)));
     scr.position.set(-r * 0.08, -r * 0.08, T * 0.64); head.add(scr);
     const sub = new THREE.Mesh(new THREE.CircleGeometry(r * 0.27, seg(32, 12)), screenMat(watchFaceTex({ ...L, face: 'mip' }, seed + 3, faceRes / 2), 0.7));
     sub.position.set(r * 0.62, r * 0.62, T * 0.645); head.add(sub);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 0.27, 0.0012, seg(8, 4), seg(32, 12)), metal('#888c92'));
     ring.position.copy(sub.position); head.add(ring);
+    }
     for (const s of [-1, 1]) { const lug = box(bw + 0.004, 0.007, T * 0.8, 0.002, plastic(L.case)); lug.position.set(0, s * (r * 1.05 + 0.002), -T * 0.15); head.add(lug); }
     for (const a2 of spec.buttons) { const b = box(0.0055, 0.0032, 0.004, 0.0012, plastic(L.bezel)); b.position.set(Math.cos(a2) * (r * 1.05 + 0.0008), Math.sin(a2) * r * 0.75, 0); b.rotation.z = a2 - Math.PI / 2; head.add(b); }
   } else {
@@ -162,7 +175,7 @@ function buildWatch(p, seed) {
     head.add(lathe([[0.0001, -T / 2 - 0.0016], [r * 0.4, -T / 2 - 0.0015], [r * 0.48, -T / 2 - 0.0004], [r * 0.8, -T / 2], [r * 0.95, -T / 2 + 0.0014], [r, -T * 0.1], [r, T * 0.12], [r * 0.975, T / 2 - 0.0012], [r * 0.95, T / 2]], caseMat));
     const ri = r * 0.865, bh = L.rugged ? 0.0024 : 0.0014;
     head.add(lathe([[r * 0.955, T / 2 - 0.0003], [r * 0.958, T / 2 + bh * 0.7], [r * 0.93, T / 2 + bh], [ri + 0.0006, T / 2 + bh * 0.9], [ri, T / 2 + 0.0002]], bezelMat));
-    const scr = new THREE.Mesh(new THREE.CircleGeometry(ri, seg(56, 20)), screenMat(tex, glow));
+    const scr = new THREE.Mesh(new THREE.CircleGeometry(ri, seg(56, 20)), (faceMat ?? screenMat(tex, glow)));
     scr.position.z = T / 2 + 0.0002; head.add(scr);
     if (L.rugged) for (let k = 0; k < 4; k++) { // the exposed screws of the rugged bezels
       const a2 = Math.PI / 4 + (k * Math.PI) / 2, sc = cyl(0.0011, 0.0011, 0.0008, metal('#d7dade'), 10);
@@ -187,7 +200,7 @@ function buildWatch(p, seed) {
   tilt.add(wrist);
   wrist.rotation.x = -0.42; // face tilts up toward the shopper
   tilt.position.y = halfZ + 0.03;
-  const neck = box(0.014, 0.03, 0.014, 0.004, STAND()); neck.position.y = -0.016; tilt.add(neck);
+  const neck = stand(box(0.014, 0.03, 0.014, 0.004, STAND())); neck.position.y = -0.016; tilt.add(neck);
   g.add(tilt);
   g.add(puck(undefined, undefined, false)); // the strap block holds the watch: no clip
   g.scale.setScalar(S);
@@ -264,10 +277,13 @@ function buildFenix8(p, seed) {
     const slot = box(0.0018, 0.0004, 0.0002, 0, black); slot.position.set(x, y, 0.0125); slot.rotation.z = 0.7 * sx * sy; head.add(slot);
   }
   // set-down screen and printed minute ring, lens on top (close up only)
-  const ring = new THREE.Mesh(new THREE.RingGeometry(r * 0.79, r * 0.862, seg(80, 32), 1), new THREE.MeshStandardMaterial({ map: minuteRingTex(faceRes, 0.79 / 0.862), roughness: 0.45 }));
-  ring.position.z = z0 + 0.0012; head.add(ring);
-  const sm = new THREE.MeshBasicMaterial({ map: fenixFaceTex(faceRes) });   // AMOLED: lit from within, so room light does not grey it
-  const scr = new THREE.Mesh(new THREE.CircleGeometry(r * 0.79, seg(80, 32)), sm);
+  // a real colourway's screen from its photo already carries the minute ring
+  if (!L.dial) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(r * 0.79, r * 0.862, seg(80, 32), 1), new THREE.MeshStandardMaterial({ map: minuteRingTex(faceRes, 0.79 / 0.862), roughness: 0.45 }));
+    ring.position.z = z0 + 0.0012; head.add(ring);
+  }
+  const sm = new THREE.MeshBasicMaterial({ map: L.dial ?? fenixFaceTex(faceRes) });   // AMOLED: lit from within, so room light does not grey it
+  const scr = new THREE.Mesh(new THREE.CircleGeometry(r * (L.dial ? 0.862 : 0.79), seg(80, 32)), sm);
   scr.position.z = z0 + 0.0011; head.add(scr);
   if (!lo) {
     const lens = new THREE.Mesh(new THREE.CircleGeometry(r * 0.862, 80), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.05, transparent: true, opacity: 0.06, envMapIntensity: 0.15, depthWrite: false }));
@@ -300,7 +316,7 @@ function buildFenix8(p, seed) {
   const rub = rubber(L.strap), wrist = new THREE.Group();
   const loop = new THREE.Shape(toShape(grow(hex, bt))); loop.holes.push(new THREE.Path(toShape(hex).reverse()));
   wrist.add(along(loop, sw, rub));
-  wrist.add(along(new THREE.Shape(toShape(hex)), sw * 1.3, std('#eceef0', 0.85)));
+  wrist.add(stand(along(new THREE.Shape(toShape(hex)), sw * 1.3, std('#eceef0', 0.85))));
   for (const y of [-r * 0.3, r * 0.08]) { const kp = box(sw * 1.1, 0.0036, 0.0048, 0.0014, rub); kp.position.set(0, y, -hh - bt * 0.5); wrist.add(kp); }
   // strap roots running up under the top plate at 12 and 6
   for (const sy of [1, -1]) { const root = box(sw, r * 0.14, 0.0062, 0.001, rub); root.position.set(0, sy * r * 0.99, hh + bt + 0.0031); wrist.add(root); }
@@ -311,7 +327,7 @@ function buildFenix8(p, seed) {
   const S = 1.5, g = new THREE.Group(), tilt = new THREE.Group();
   wrist.rotation.x = -0.42;
   tilt.add(wrist);
-  const neck = box(0.016, 0.03, 0.02, 0.004, STAND()); neck.position.y = -hh - 0.012; tilt.add(neck);
+  const neck = stand(box(0.016, 0.03, 0.02, 0.004, STAND())); neck.position.y = -hh - 0.012; tilt.add(neck);
   tilt.position.y = hh + bt + 0.026;
   g.add(tilt); g.add(puck());
   g.scale.setScalar(S);
@@ -327,7 +343,7 @@ function tiltedStand(w, d, angle) {
   brace.position.set(0, d * 0.32, -d * 0.18);
   brace.rotation.x = -angle;
   g.add(brace);
-  return g;
+  return stand(g);
 }
 
 function buildBike(p, seed) {
@@ -361,8 +377,8 @@ function onStand(dev, h, angle, S) {
 
 function onPuck(dev, h, angle, S) {
   const g = new THREE.Group();
-  const base = cyl(0.03, 0.031, 0.035, STAND(), 36); base.position.y = 0.0175; g.add(base);
-  const neck = box(0.03, 0.05, 0.02, 0.005, STAND()); neck.position.set(0, 0.05, -0.016); neck.rotation.x = -angle; g.add(neck);
+  const base = stand(cyl(0.03, 0.031, 0.035, STAND(), 36)); base.position.y = 0.0175; g.add(base);
+  const neck = stand(box(0.03, 0.05, 0.02, 0.005, STAND())); neck.position.set(0, 0.05, -0.016); neck.rotation.x = -angle; g.add(neck);
   dev.rotation.x = -angle;
   dev.position.set(0, 0.03 + (Math.cos(angle) * h) / 2, -0.004);
   g.add(dev);
@@ -442,9 +458,44 @@ function buildGpsmap(p) {
   return group;
 }
 
+// Alpha 300 handheld with the TT 25 collar beside it. The handheld: a tall
+// black body, a 3.5" touchscreen over most of the face, a row of keys under
+// it, a stubby GPS antenna and the long flexible VHF whip on top. The collar:
+// an orange strap loop with the black GPS unit, its LED and its own whip.
+function buildAlpha(p) {
+  const L = p.look, w = 0.066, h = 0.15, d = 0.034;
+  const body = rubber(L.body), keyMat = rubber('#34373c'), gloss = std('#0c0d0f', 0.18, 0.2), orange = rubber(L.trim);
+  const dev = new THREE.Group();
+  dev.add(box(w, h, d, 0.012, body, 4));
+  const face = box(w * 0.9, h * 0.66, 0.002, 0.006, gloss); face.position.set(0, h * 0.12, d / 2); dev.add(face);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.78, h * 0.56), handheldScreen()); scr.position.set(0, h * 0.13, d / 2 + 0.0012); dev.add(scr);
+  dev.add(label('GARMIN', w * 0.3, w * 0.055, 0, h * 0.12 - h * 0.31, d / 2 + 0.0012));
+  for (const [x, y] of [[-0.02, -0.29], [0, -0.29], [0.02, -0.29], [-0.02, -0.4], [0, -0.4], [0.02, -0.4]]) { const k = box(0.014, 0.0085, 0.003, 0.0025, keyMat); k.position.set(x, h * y, d / 2 + 0.0006); dev.add(k); }
+  for (const sx of [-1, 1]) for (let k = 0; k < 6; k++) { const r = box(0.0024, 0.0028, d * 0.6, 0.001, body); r.position.set(sx * (w / 2 + 0.0004), -h * 0.4 + k * 0.011, 0); dev.add(r); }
+  // antennas: a stubby GPS block and the long whip that bends back a little
+  const gps = box(0.022, 0.03, 0.022, 0.008, body, 4); gps.position.set(-w / 2 + 0.014, h / 2 + 0.012, -0.003); dev.add(gps);
+  const base = cyl(0.0065, 0.0075, 0.02, body, 16); base.position.set(w / 2 - 0.013, h / 2 + 0.01, -0.003); dev.add(base);
+  const whip = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(w / 2 - 0.013, h / 2 + 0.018, -0.003), new THREE.Vector3(w / 2 - 0.012, h / 2 + 0.1, -0.006), new THREE.Vector3(w / 2 - 0.006, h / 2 + 0.17, -0.02)), 16, 0.0028, 8), body);
+  dev.add(whip); const tip = cyl(0.0042, 0.0042, 0.008, body, 12); tip.position.set(w / 2 - 0.006, h / 2 + 0.172, -0.02); dev.add(tip);
+  const g = new THREE.Group();
+  const hand = onPuck(dev, h, 0.2, 1.0); hand.position.x = -0.045; g.add(hand);
+  // the collar, lying on the shelf to the right
+  const col = new THREE.Group(); col.position.set(0.06, 0, 0.01); col.rotation.y = -0.5; g.add(col);
+  const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.024, 40, 1, true), new THREE.MeshStandardMaterial({ color: L.trim, roughness: 0.8, side: THREE.DoubleSide }));
+  strap.scale.z = 0.82; strap.position.y = 0.012; col.add(strap);
+  const buckle = box(0.016, 0.026, 0.008, 0.002, std('#9ea2a7', 0.3, 0.8)); buckle.position.set(-0.047, 0.013, 0); buckle.rotation.y = Math.PI / 2; col.add(buckle);
+  const unit = box(0.05, 0.034, 0.03, 0.008, body, 4); unit.position.set(0.05, 0.02, 0); col.add(unit);
+  const led = cyl(0.003, 0.003, 0.002, new THREE.MeshBasicMaterial({ color: '#52ff7a', toneMapped: false }), 10); led.rotation.z = Math.PI / 2; led.position.set(0.066, 0.026, 0.006); col.add(led);
+  { const lb = label('GARMIN', 0.03, 0.0055, 0.0661, 0.016, 0); lb.rotation.y = Math.PI / 2; col.add(lb); }
+  const cw = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0.05, 0.03, -0.012), new THREE.Vector3(0.06, 0.006, -0.06), new THREE.Vector3(0.09, 0.005, -0.12), new THREE.Vector3(0.13, 0.005, -0.15)]), 20, 0.0022, 8), body);
+  col.add(cw);
+  return g;
+}
+
 function buildHandheld(p) {
   const L = p.look;
   if (L.variant === 'gpsmap') return buildGpsmap(p);
+  if (L.variant === 'alpha') return buildAlpha(p);
   const w = 0.054, h = 0.103, d = 0.033;
   const dev = new THREE.Group();
   dev.add(box(w, h, d, 0.011, rubber(L.body), 4));
@@ -601,10 +652,24 @@ const BUILDERS = { watch: buildWatch, bike: buildBike, handheld: buildHandheld, 
 let faceRes = 256;
 export function buildProduct(p, seed = 0, { hires = false } = {}) {
   // the real photo wherever there is one; the NEO bike and the scale stay 3D
-  if (hasPhoto(p)) return hires ? photoCard(p) : photoProduct(p);
+  // real: a handheld extruded from its own photo's outline, on a counter puck
+  if (!hires && p.look.real) {
+    const s = solidDevice(p, p.look.kind === 'messenger' ? 0.026 : 0.032);
+    if (s) {
+      const holder = new THREE.Group(); holder.add(s.dev);
+      const g = onPuck(holder, s.h, 0.2, 1);
+      g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.userData.pid = p.id; } });
+      g.userData.pid = p.id;
+      return g;
+    }
+  }
+  // real: a 3D watch wearing its photo's screen and colours (the display counters)
+  const real = !hires && p.look.real && p.look.kind === 'watch' && watchTraits(p);
+  if (real) p = { ...p, look: { ...p.look, dial: real.dial, strap: real.strap, ...(p.look.model !== 'fenix8' && { bezel: real.bezel, case: p.look.shape === 'round' ? real.bezel : p.look.case }) } };
+  else if (hasPhoto(p)) return hires ? photoCard(p) : photoProduct(p);
   faceRes = hires ? 512 : 256;
   lo = !hires;
-  const g = mergeByMaterial(BUILDERS[p.look.kind](p, seed));
+  const g = mergeByMaterial(BUILDERS[p.look.kind](p, seed), (o) => o.userData.stand);
   g.traverse((o) => {
     if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.userData.pid = p.id; }
   });

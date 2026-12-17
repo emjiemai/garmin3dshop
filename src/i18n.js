@@ -27,6 +27,7 @@ const DICT = {
     'map.title': 'Doʻkon xaritasi', 'map.you': 'Siz', 'map.checkout': 'Kassa', 'map.featured': 'Tavsiya etamiz', 'map.entrance': 'Kirish', 'map.marine': 'Exolotlar',
     'hi.enter': 'Assalomu alaykum! Garmin doʻkoniga xush kelibsiz!', 'hi.near': 'Salom! Yordam kerak boʻlsa, ayting.', 'hi.who': 'Sotuvchi',
     'sum': 'soʻm',
+    'price.ask': 'Narxi soʻrov boʻyicha',
   },
   ru: {
     'intro.tagline': 'Прогуляйтесь по магазину',
@@ -56,6 +57,7 @@ const DICT = {
     'map.title': 'Карта магазина', 'map.you': 'Вы', 'map.checkout': 'Касса', 'map.featured': 'Рекомендуем', 'map.entrance': 'Вход', 'map.marine': 'Эхолоты',
     'hi.enter': 'Здравствуйте! Добро пожаловать в Garmin!', 'hi.near': 'Привет! Если нужна помощь — я рядом.', 'hi.who': 'Продавец',
     'sum': 'сум',
+    'price.ask': 'Цена по запросу',
   },
   en: {
     'intro.tagline': 'Walk around the store',
@@ -85,6 +87,7 @@ const DICT = {
     'map.title': 'Store map', 'map.you': 'You', 'map.checkout': 'Checkout', 'map.featured': 'Featured', 'map.entrance': 'Entrance', 'map.marine': 'Marine',
     'hi.enter': 'Hi! Welcome to Garmin!', 'hi.near': 'Hi! I’m here if you need help.', 'hi.who': 'Store assistant',
     'sum': 'UZS',
+    'price.ask': 'Price on request',
   },
 };
 
@@ -119,3 +122,6 @@ export const localTag = (p) => p.tag?.[lang] ?? p.tag?.en ?? '';
 // "12 900 000" with thin spaces, like a price tag.
 export const fmt = (n) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 export const money = (n) => `${fmt(n)} ${t('sum')}`;
+// a product with no price yet (price: null) is sold "on request": the manager quotes it
+export const priced = (p) => p.price != null;
+export const priceStr = (p, qty = 1) => (priced(p) ? money(p.price * qty) : t('price.ask'));

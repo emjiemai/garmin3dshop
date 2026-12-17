@@ -1,13 +1,15 @@
 import { CATEGORIES, PRODUCTS, productById } from './catalog.js';
 import { cart } from './cart.js';
-import { t, catName, localTag, fmt, money, getLang, setLang, onLang } from './i18n.js';
+import { t, catName, localTag, fmt, money, getLang, setLang, onLang, priced, priceStr } from './i18n.js';
 import { BOUNDS } from './store.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const catColor = Object.fromEntries(CATEGORIES.map((c) => [c.id, c.color]));
-const priceHTML = (p) => `${fmt(p.price)} <small>${t('sum')}</small>${p.old ? ` <s>${fmt(p.old)}</s>` : ''}`;
+// a total that leaves out products sold on request says so
+const totalText = (total) => { const ask = cart.lines().some(({ p }) => !priced(p)); return !ask ? money(total) : total ? `${money(total)} + ${t('price.ask').toLowerCase()}` : t('price.ask'); };
+const priceHTML = (p) => (priced(p) ? `${fmt(p.price)} <small>${t('sum')}</small>${p.old ? ` <s>${fmt(p.old)}</s>` : ''}` : `<small>${t('price.ask')}</small>`);
 
 export class UI {
   constructor(app) {
@@ -118,7 +120,7 @@ export class UI {
     if (target === 'counter') {
       $('#hover-cat').textContent = t('map.checkout'); $('#hover-cat').style.color = 'var(--sky)';
       $('#hover-name').textContent = t('hover.counter');
-      $('#hover-price').innerHTML = cart.count() ? esc(money(cart.totals().total)) : '';
+      $('#hover-price').innerHTML = cart.count() ? esc(totalText(cart.totals().total)) : '';
       $('#hk-info').hidden = true;
       return;
     }
@@ -187,7 +189,7 @@ export class UI {
     $('#pd-specs').innerHTML = ['display', 'battery', 'size'].map((k) => `<dt>${t('spec.' + k)}</dt><dd>${esc(p.specs[k])}</dd>`).join('');
     const pr = $('#pd-price');
     pr.className = 'pd-price num' + (p.old ? ' sale' : '');
-    pr.innerHTML = `${p.old ? `<s>${fmt(p.old)} ${t('sum')}</s>` : ''}${fmt(p.price)} <small>${t('sum')}</small>`;
+    pr.innerHTML = priced(p) ? `${p.old ? `<s>${fmt(p.old)} ${t('sum')}</s>` : ''}${fmt(p.price)} <small>${t('sum')}</small>` : `<small>${t('price.ask')}</small>`;
     const n = cart.qty(id), btn = $('#pd-add');
     btn.classList.toggle('is-done', !!n);
     btn.querySelector('span').textContent = n ? `${t('btn.added')} · ${n}` : t('btn.add');
@@ -197,18 +199,20 @@ export class UI {
   renderCart() {
     const n = cart.count(), { total, saved, full } = cart.totals();
     $('#cart-count').textContent = n;
-    $('#cart-total').textContent = fmt(total);
+    // a '+' says products sold on request are still to be priced
+    const ask = cart.lines().some(({ p }) => !priced(p));
+    $('#cart-total').textContent = ask ? (total ? fmt(total) + ' +' : '—') : fmt(total);
     $('#cart-n').textContent = t('cart.items', { n });
     $('#cart-empty').hidden = !!n;
     $('#cart-foot').hidden = !n;
     $('#c-sub').textContent = money(full);
     $('#c-saved').textContent = '−' + money(saved);
     $('#c-saved').parentElement.hidden = !saved;
-    $('#c-total').textContent = money(total);
+    $('#c-total').textContent = totalText(total);
     $('#lines').innerHTML = cart.lines().map(({ p, qty }) => `<li class="line">
       <img src="${this.app.thumbs.get(p.id) || ''}" data-thumb="${p.id}" alt="">
-      <div><div class="line-name">${esc(p.name)}</div><div class="muted small">${fmt(p.price)} ${t('sum')}</div></div>
-      <div class="line-sum num">${p.old ? `<s>${fmt(p.old * qty)}</s>` : ''}${fmt(p.price * qty)}</div>
+      <div><div class="line-name">${esc(p.name)}</div><div class="muted small">${priceStr(p)}</div></div>
+      <div class="line-sum num">${p.old ? `<s>${fmt(p.old * qty)}</s>` : ''}${priced(p) ? fmt(p.price * qty) : '—'}</div>
       <div class="line-ctl">
         <span class="step"><button data-dec="${p.id}" aria-label="−"><svg class="ico"><use href="#i-minus"/></svg></button><b class="num">${qty}</b><button data-inc="${p.id}" aria-label="+"><svg class="ico"><use href="#i-plus"/></svg></button></span>
         <button class="link" data-where="${p.id}"><svg class="ico"><use href="#i-pin"/></svg>${t('cart.where')}</button>
@@ -227,8 +231,8 @@ export class UI {
 
   renderCheckout() {
     const lines = cart.lines();
-    $('#co-lines').innerHTML = lines.map(({ p, qty }) => `<li><span>${esc(p.name)} × ${qty}</span><b class="num">${fmt(p.price * qty)}</b></li>`).join('') || `<li class="muted">${t('cart.empty')}</li>`;
-    $('#co-total').textContent = money(cart.totals().total);
+    $('#co-lines').innerHTML = lines.map(({ p, qty }) => `<li><span>${esc(p.name)} × ${qty}</span><b class="num">${priced(p) ? fmt(p.price * qty) : t('price.ask')}</b></li>`).join('') || `<li class="muted">${t('cart.empty')}</li>`;
+    $('#co-total').textContent = totalText(cart.totals().total);
     $('#co-pay').disabled = !lines.length || this.sending;
     $('#co-err').hidden = true;
   }

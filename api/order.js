@@ -30,7 +30,7 @@ export function checkOrder(body) {
     if (!p || !(qty >= 1 && qty <= LIMITS.qty)) return { error: 'items' };
     lines.push({ id: p.id, name: p.name, price: p.price, qty });
   }
-  const total = lines.reduce((a, l) => a + l.price * l.qty, 0);
+  const total = lines.reduce((a, l) => a + (l.price ?? 0) * l.qty, 0);
   return { order: { name, phone, ship, address, note, lines, total, lang: clean(body.lang, 5) } };
 }
 
@@ -43,7 +43,7 @@ export function telegramText(o, num) {
   return [
     `🛒 <b>Yangi buyurtma ${html(num)}</b> (3D doʻkon)`,
     '',
-    ...o.lines.map((l) => `• ${html(l.name)} × ${l.qty} — ${sum(l.price * l.qty)}`),
+    ...o.lines.map((l) => `• ${html(l.name)} × ${l.qty} — ${l.price == null ? 'narxi soʻrov boʻyicha' : sum(l.price * l.qty)}`),
     `<b>Jami: ${sum(o.total)}</b>`,
     '',
     `👤 ${html(o.name)}`,

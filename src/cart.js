@@ -15,14 +15,14 @@ const save = () => {
 export const cart = {
   onChange: (fn) => listeners.add(fn),
   qty: (id) => items[id] || 0,
-  add(id, n = 1) { items[id] = Math.min(99, (items[id] || 0) + n); save(); },
+  add(id, n = 1) { if (!productById.has(id)) return; items[id] = Math.min(99, (items[id] || 0) + n); save(); },
   set(id, n) { if (n <= 0) delete items[id]; else items[id] = Math.min(99, n); save(); },
   clear() { items = {}; save(); },
   lines: () => Object.entries(items).map(([id, qty]) => ({ p: productById.get(id), qty })),
   count: () => Object.values(items).reduce((a, b) => a + b, 0),
   totals() {
     let sub = 0, full = 0;
-    for (const { p, qty } of cart.lines()) { sub += p.price * qty; full += (p.old || p.price) * qty; }
+    for (const { p, qty } of cart.lines()) { if (p.price == null) continue; sub += p.price * qty; full += (p.old || p.price) * qty; }
     return { total: sub, full, saved: full - sub };
   },
 };

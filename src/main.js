@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { PRODUCTS, productById } from './catalog.js';
 import { buildStore, SPAWN, COUNTER, SELLER, DOOR } from './store.js';
-import { loadPhotos } from './photos.js';
+import { loadPhotos, setPhotoQuality } from './photos.js';
 import { Seller, loadSellerPhoto } from './seller.js';
 import { setMaxAniso } from './textures.js';
 import { Player } from './player.js';
@@ -122,6 +122,7 @@ async function init() {
   await photos;
   setLoad(0.05); await frame();
   const T0 = performance.now();
+  setPhotoQuality(settings.gfx);
   store = buildStore(scene, { onProgress: setLoad, quality: settings.gfx });
   const photo = await sellerPhoto;
   seller = new Seller(SELLER, photo); seller.root.visible = !!photo; scene.add(seller.root);
@@ -339,6 +340,8 @@ function flyToCart(id, at) {
   const src = slot.obj;
   const copy = slot.make ? slot.make() : src.clone(); // boxed stock flies as one box
   copy.visible = true; // the original on the stand is hidden: a baked stand-in is what you see
+  // only the product flies: its puck, neck or holder stays on the counter
+  const stands = []; copy.traverse((o) => { if (o !== copy && o.userData.stand) stands.push(o); }); for (const o of stands) o.removeFromParent();
   if (slot.make) { copy.position.copy(slot.at); if (slot.quat) copy.quaternion.copy(slot.quat); }
   else { src.getWorldPosition(copy.position); src.getWorldQuaternion(copy.quaternion); copy.scale.copy(src.scale); }
   scene.add(copy);

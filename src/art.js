@@ -294,20 +294,23 @@ export function brandTex(text, color, { w = 512, h = 96, weight = 700, bg = null
 // cut-out photos (photos.js), so the banner always shows what is inside.
 const BANNERS = {
   'Forerunner': { show: ['fr265', 'fr970', 'fr570'], bg: ['#071430', '#1663c7'], accent: '#ff7a2f', scene: 'track' },
-  'fēnix': { show: ['fenix8-47', 'fenix9pro47', 'fenixE'], bg: ['#0d1017', '#4a5568'], accent: '#d8dde5', scene: 'peaks' },
-  'Cirqa': { show: ['cirqa--1', 'cirqa', 'cirqa--2'], bg: ['#08545c', '#5cc5c0'], accent: '#e6fffb', scene: 'rings' },
+  'fēnix': { show: ['fenix9pro43', 'fenix8-51', 'fenix9pro47--i'], grad: [[0, '#1a0b2e'], [0.45, '#b8261c'], [0.78, '#ff6a1a'], [1, '#ffb23e']], vertical: true, accent: '#ffb23e', scene: 'sunset' },
+  // the fourth band is the red one recoloured: swap in a real photo when there is one
+  'Cirqa': { show: ['cirqa--1', 'cirqa', 'cirqa--2', ['cirqa--2', 'hue-rotate(155deg) saturate(1.15)']], grad: [[0, '#5a2be0'], [0.5, '#e8367c'], [1, '#ff9a3c']], accent: '#ffe14d', scene: 'confetti' },
   'MARQ': { show: ['marq-aviator', 'marq-carbon', 'marq-adventurer'], bg: ['#050506', '#2a2620'], accent: '#c9b27a', ink: '#efe3bf', scene: 'gold' },
-  'Venu': { show: ['venux1', 'venu4', 'venu3'], bg: ['#a8503f', '#f2b8a6'], accent: '#ffffff', scene: 'blobs' },
+  'Venu': { show: ['venu3--s', 'venu4', 'venux1--9'], grad: [[0, '#2a0a24'], [0.55, '#6e1f4a'], [1, '#c2577a']], accent: '#ffc2d4', scene: 'blobs' },
   'STRIKER': { show: ['striker4', 'striker9', 'striker'], bg: ['#010f1e', '#0b5f8e'], accent: '#5fd0ff', scene: 'sonar' },
-  'GPSMAP': { show: ['gpsmap67', 'gpsmaph1i', 'gpsmap67i'], bg: ['#2a241a', '#8a7650'], accent: '#ffcf5a', scene: 'topo' },
-  'Montana': { show: ['montana710', 'montana760i'], bg: ['#0f2416', '#4f7a52'], accent: '#c7f08a', scene: 'peaks' },
+  'GPSMAP · Montana': { show: ['gpsmap67i', 'montana760i', 'gpsmaph1i'], bg: ['#2a241a', '#8a7650'], accent: '#ffcf5a', scene: 'topo' },
+  'tactix': { show: ['tactix8a47', 'tactix8ck', 'tactix8ck--o'], grad: [[0, '#0b0d0a'], [0.55, '#2c3424'], [1, '#56603f']], accent: '#9dff6a', scene: 'reticle' },
+  'Lily': { show: ['lily2c', 'lily2c--m', 'lily2b'], grad: [[0, '#f7e3d6'], [0.5, '#e9b8a6'], [1, '#b9727a']], accent: '#7a2f46', ink: '#5a1f33', halo: 'rgba(255,255,255,.7)', scene: 'blobs' },
   'Approach': { show: ['approachs44', 'approachs70', 'approachs12'], bg: ['#123f1c', '#7cc576'], accent: '#ffffff', scene: 'fairway' },
 };
 export function bannerTex(name, aspect) {
   const B = BANNERS[name] ?? { show: [], bg: ['#16171b', '#34363d'], scene: null }; // no line yet: a plain lit panel
   const Hh = 512, W = Math.round(Hh * aspect);
   return canvasTex(W, Hh, (g) => {
-    const grd = g.createLinearGradient(0, 0, W * 0.4, Hh); grd.addColorStop(0, B.bg[0]); grd.addColorStop(1, B.bg[1]);
+    const grd = B.vertical ? g.createLinearGradient(0, 0, 0, Hh) : g.createLinearGradient(0, 0, W * 0.4, Hh);
+    for (const [k, c] of B.grad ?? [[0, B.bg[0]], [1, B.bg[1]]]) grd.addColorStop(k, c);
     g.fillStyle = grd; g.fillRect(0, 0, W, Hh);
     scene(g, B.scene, W, Hh);
     if (name) {
@@ -315,7 +318,8 @@ export function bannerTex(name, aspect) {
       g.fillStyle = B.ink ?? '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
       g.font = `700 118px ${FONT}`; g.letterSpacing = '10px';
       const tw = g.measureText(name).width, k = Math.min(1, (W * 0.86) / tw);
-      g.save(); g.translate(W / 2 + 5, 132); g.scale(k, 1); g.fillText(name, 0, 0); g.restore();
+      // a soft shadow keeps the name legible on light and busy grounds
+      g.save(); g.shadowColor = B.halo ?? 'rgba(0,0,0,.55)'; g.shadowBlur = 18; g.shadowOffsetY = 4; g.translate(W / 2 + 5, 132); g.scale(k, 1); g.fillText(name, 0, 0); g.restore();
       g.letterSpacing = '0px';
       g.fillStyle = B.accent; g.fillRect(W / 2 - 46, 152, 92, 6);
     }
@@ -324,10 +328,12 @@ export function bannerTex(name, aspect) {
     pool.addColorStop(0, 'rgba(255,255,255,.34)'); pool.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = pool; g.fillRect(0, 170, W, Hh - 170);
     const n = B.show.length, slot = Math.min(W / (n + 0.4), 330);
-    B.show.forEach((id, i) => {
-      const hero = i === (n - 1) / 2 || (n === 2 && i === 1), x = W / 2 + (i - (n - 1) / 2) * slot, h = hero ? 300 : 238;
+    B.show.forEach((item, i) => {
+      const [id, filter] = Array.isArray(item) ? item : [item, 'none'];
+      // the middle one is the hero; with four, the middle two
+      const hero = i === (n - 1) / 2 || (n === 2 && i === 1) || (n === 4 && (i === 1 || i === 2)), x = W / 2 + (i - (n - 1) / 2) * slot, h = hero ? (n === 4 ? 272 : 300) : 238;
       g.save(); g.fillStyle = 'rgba(0,0,0,.38)'; g.filter = 'blur(8px)'; g.beginPath(); g.ellipse(x, floor + 4, slot * 0.3, 9, 0, 0, Math.PI * 2); g.fill(); g.restore();
-      drawPhoto(g, id, x, floor, slot * 0.86, h);
+      g.save(); g.filter = filter; drawPhoto(g, id, x, floor, slot * 0.86, h); g.restore();
     });
     // fine light rule inside the frame
     g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = 3; g.strokeRect(12, 12, W - 24, Hh - 24);
@@ -335,7 +341,14 @@ export function bannerTex(name, aspect) {
 }
 function scene(g, kind, W, H) {
   g.save();
-  if (kind === 'track') { // curved running lanes and a strip of orange
+  if (kind === 'reticle') { // night-vision grid and a sight on the right
+    g.strokeStyle = 'rgba(157,255,106,.10)'; g.lineWidth = 2;
+    for (let x = 0; x < W; x += 48) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+    for (let y = 0; y < H; y += 48) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+    g.strokeStyle = 'rgba(157,255,106,.28)'; g.lineWidth = 4; const cx = W * 0.86, cy = H * 0.42;
+    for (const r of [70, 130]) { g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke(); }
+    g.beginPath(); g.moveTo(cx - 170, cy); g.lineTo(cx + 170, cy); g.moveTo(cx, cy - 170); g.lineTo(cx, cy + 170); g.stroke();
+  } else if (kind === 'track') { // curved running lanes and a strip of orange
     g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 5;
     for (let i = 0; i < 7; i++) { g.beginPath(); g.ellipse(W * 0.7, H * 1.25, W * 0.35 + i * 46, H * 0.75 + i * 46, 0, Math.PI, Math.PI * 2); g.stroke(); }
     g.fillStyle = 'rgba(255,122,47,.85)'; g.fillRect(0, H - 18, W * 0.3, 18);
@@ -349,6 +362,17 @@ function scene(g, kind, W, H) {
     g.strokeStyle = 'rgba(201,178,122,.22)'; g.lineWidth = 2;
     for (let x = -H; x < W; x += 34) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + H, 0); g.stroke(); }
     g.fillStyle = 'rgba(201,178,122,.9)'; g.fillRect(0, 0, W, 6); g.fillRect(0, H - 6, W, 6);
+  } else if (kind === 'sunset') { // a low sun glowing between black ridges
+    const sun = g.createRadialGradient(W / 2, H * 0.74, 10, W / 2, H * 0.74, H * 0.75);
+    sun.addColorStop(0, 'rgba(255,236,170,.95)'); sun.addColorStop(0.18, 'rgba(255,170,60,.6)'); sun.addColorStop(1, 'rgba(255,120,40,0)');
+    g.fillStyle = sun; g.fillRect(0, 0, W, H);
+    const ridge = (y, amp, col, seed) => { g.fillStyle = col; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 16) g.lineTo(x, y - Math.abs(Math.sin(x / (110 + seed * 30) + seed)) * amp - Math.abs(Math.sin(x / 41 + seed)) * amp * 0.22); g.lineTo(W, H); g.fill(); };
+    ridge(H * 0.8, 130, 'rgba(70,14,20,.55)', 1); ridge(H * 0.9, 100, 'rgba(25,6,14,.8)', 2); ridge(H * 1.0, 70, '#0b0507', 3);
+    g.fillStyle = 'rgba(255,200,120,.5)'; for (const [x, y] of [[0.12, 0.12], [0.2, 0.3], [0.83, 0.1], [0.9, 0.26], [0.7, 0.2], [0.33, 0.08]]) { g.beginPath(); g.arc(W * x, H * y, 2.2, 0, 7); g.fill(); }
+  } else if (kind === 'confetti') { // soft colour bubbles and a few bright rings
+    for (const [x, y, r, c] of [[0.08, 0.2, 170, 'rgba(255,225,77,.35)'], [0.92, 0.85, 210, 'rgba(46,224,196,.32)'], [0.7, 0.05, 140, 'rgba(120,200,255,.32)'], [0.3, 1.0, 160, 'rgba(255,255,255,.16)']]) { g.fillStyle = c; g.beginPath(); g.arc(W * x, H * y, r, 0, 7); g.fill(); }
+    g.lineWidth = 10;
+    for (const [x, y, r, c] of [[0.2, 0.75, 60, 'rgba(46,224,196,.7)'], [0.8, 0.35, 48, 'rgba(255,225,77,.75)'], [0.5, 0.06, 36, 'rgba(255,255,255,.5)']]) { g.strokeStyle = c; g.beginPath(); g.arc(W * x, H * y, r, 0, 7); g.stroke(); }
   } else if (kind === 'blobs') {
     for (const [x, y, r, c] of [[W * 0.7, H * 0.15, 200, 'rgba(255,255,255,.18)'], [W * 0.1, H * 0.95, 190, 'rgba(255,255,255,.14)']]) { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
   } else if (kind === 'sonar') {

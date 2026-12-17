@@ -134,7 +134,9 @@ export function pineGarland(len) {
     (i % 5 < 2 ? s : i % 2 ? a : b).push(e);
   }
   g.add(needles(a, '#35573c'), needles(b, '#5b7a60'), needles(s, '#e4eae4', 0.95, true));
-  const hang = ['#cfd2d6', 'w#e08a1c', '#d4a12a', 'w#1d1f22', '#b8151c', 'w#c2cf1e', '#cfd2d6', 'w#eceef0', '#d4a12a', 'w#eceef0'];
+  // the pattern repeats along the rope, about three to a metre
+  const PAT = ['#cfd2d6', 'w#e08a1c', '#d4a12a', 'w#1d1f22', '#b8151c', 'w#c2cf1e', '#cfd2d6', 'w#eceef0', '#d4a12a', 'w#eceef0'];
+  const hang = Array.from({ length: Math.max(PAT.length, Math.round(len * 3.4)) }, (_, i) => PAT[i % PAT.length]);
   hang.forEach((c, i) => {
     const x = -len / 2 + 0.06 + (i / (hang.length - 1)) * (len - 0.12);
     if (c[0] === 'w') {

@@ -261,6 +261,7 @@ function priceTag(g, w, h, p, name, priceStr, oldStr, unit) {
     g.fillStyle = '#0f1114'; g.font = `600 40px ${FONT}`;
     wrap(g, name, 24, sale ? 116 : 64, w - 48, 42, 2);
     g.font = `700 96px ${FONT}`; g.fillStyle = sale ? '#e0352b' : '#0f1114';
+    { const fit = (w - 48) / g.measureText(priceStr).width; if (fit < 1) g.font = `700 ${Math.floor(96 * fit)}px ${FONT}`; }
     g.fillText(priceStr, 24, h - 34);
     const pw = g.measureText(priceStr).width;
     g.font = `500 34px ${FONT}`; g.fillStyle = '#5d6672';
