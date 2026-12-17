@@ -9,14 +9,19 @@ import { readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const DIR = 'src/assets/products', OUT = 'src/assets';
-const SRC = 512, CELL = 256, COLS = 8, PAD = 4;
+const CELL = 256, COLS = 8, PAD = 4;
+// Big products stand life-size in the shop, so they get a block of cells
+// (and a sharper source) instead of one.
+const SPAN = { neobike: 2 };
+// photos shot with a soft grey floor shadow: count paler greys as backdrop too
+const PALE = { neobike: 200 };
 
 // Clear the backdrop: flood in from the border over near-white pixels, so
 // white parts inside the product (a white strap, a screen) stay.
-function cutout(rgb) {
+function cutout(rgb, SRC, pale = 236) {
   const N = SRC * SRC, px = Buffer.alloc(N * 4);
   for (let k = 0; k < N; k++) { px[k * 4] = rgb[k * 3]; px[k * 4 + 1] = rgb[k * 3 + 1]; px[k * 4 + 2] = rgb[k * 3 + 2]; px[k * 4 + 3] = 255; }
-  const white = (k) => { const r = px[k * 4], g = px[k * 4 + 1], b = px[k * 4 + 2], lo = Math.min(r, g, b); return lo >= 236 && Math.max(r, g, b) - lo <= 14; };
+  const white = (k) => { const r = px[k * 4], g = px[k * 4 + 1], b = px[k * 4 + 2], lo = Math.min(r, g, b); return lo >= pale && Math.max(r, g, b) - lo <= 14; };
   const bg = new Uint8Array(N), stack = [];
   for (let i = 0; i < SRC; i++) for (const k of [i, (SRC - 1) * SRC + i, i * SRC, i * SRC + SRC - 1]) if (!bg[k] && white(k)) { bg[k] = 1; stack.push(k); }
   while (stack.length) {
@@ -39,20 +44,30 @@ function cutout(rgb) {
 }
 
 const files = (await readdir(DIR)).filter((f) => f.endsWith('.webp')).sort();
-const rows = Math.ceil(files.length / COLS), W = COLS * CELL, H = rows * CELL;
+// cells taken so far, row by row; each product goes in the first free block
+const used = [];
+const free = (r, c, k) => { for (let y = r; y < r + k; y++) for (let x = c; x < c + k; x++) if (x >= COLS || used[y]?.[x]) return false; return true; };
+const claim = (k) => {
+  for (let r = 0; ; r++) for (let c = 0; c < COLS; c++) if (free(r, c, k)) {
+    for (let y = r; y < r + k; y++) for (let x = c; x < c + k; x++) (used[y] ??= [])[x] = true;
+    return [r, c];
+  }
+};
 const layers = [], items = {};
-for (const [i, f] of files.entries()) {
-  const id = f.replace(/\.webp$/, '');
+for (const f of files) {
+  const id = f.replace(/\.webp$/, ''), k = SPAN[id] ?? 1, SRC = 512 * k, size = CELL * k;
   const rgb = await sharp(join(DIR, f)).resize(SRC, SRC, { fit: 'contain', background: '#ffffff' }).flatten({ background: '#ffffff' }).removeAlpha().raw().toBuffer();
-  const c = cutout(rgb);
+  const c = cutout(rgb, SRC, PALE[id]);
   if (!c) { console.warn('skipped (nothing left after cut-out):', f); continue; }
-  const aspect = c.w / c.h, room = CELL - PAD * 2;
+  const aspect = c.w / c.h, room = size - PAD * 2;
   const w = Math.round(aspect >= 1 ? room : room * aspect), h = Math.round(aspect >= 1 ? room / aspect : room);
-  const cx = (i % COLS) * CELL + Math.round((CELL - w) / 2), cy = Math.floor(i / COLS) * CELL + Math.round((CELL - h) / 2);
+  const [r, col] = claim(k);
+  const cx = col * CELL + Math.round((size - w) / 2), cy = r * CELL + Math.round((size - h) / 2);
   const tile = await sharp(c.px, { raw: { width: SRC, height: SRC, channels: 4 } }).extract({ left: c.x0, top: c.y0, width: c.w, height: c.h }).resize(w, h, { kernel: 'lanczos3' }).png().toBuffer();
   layers.push({ input: tile, left: cx, top: cy });
   items[id] = { x: cx, y: cy, w, h, aspect: +aspect.toFixed(4) };
 }
+const W = COLS * CELL, H = used.length * CELL;
 await sharp({ create: { width: W, height: H, channels: 4, background: { r: 40, g: 40, b: 40, alpha: 0 } } })
   .composite(layers).webp({ quality: 90, alphaQuality: 100, effort: 6 }).toFile(join(OUT, 'atlas.webp'));
 await writeFile(join(OUT, 'atlas.json'), JSON.stringify({ width: W, height: H, items }));

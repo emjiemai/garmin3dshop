@@ -1,4 +1,5 @@
 import { canvasTex, FONT, FONT_BODY } from './textures.js';
+import { drawPhoto } from './photos.js';
 
 // Flat artwork drawn on canvas: shop posters, box fronts, floor, blinds,
 // the street outside, signs. Nothing here is a photo.
@@ -287,71 +288,50 @@ export function brandTex(text, color, { w = 512, h = 96, weight = 700, bg = null
   });
 }
 
-// Lit banner over each cabinet: the line's colours and the flagship's own name,
-// big, on the left; Garmin's photo of it on a white panel on the right
-// (src/assets/banners, from garmin.com).
-const PHOTOS = import.meta.glob('./assets/banners/*.webp', { eager: true, query: '?url', import: 'default' });
-const photos = new Map();
-function photo(key) {
-  if (!photos.has(key)) {
-    const p = { img: null, waiting: [] };
-    photos.set(key, p);
-    const url = PHOTOS[`./assets/banners/${key}.webp`];
-    if (url) { const im = new Image(); im.onload = () => { p.img = im; p.waiting.splice(0).forEach((f) => f()); }; im.src = url; }
-  }
-  return photos.get(key);
-}
+// Lit banner over each cabinet, in a black frame: the line's name across the
+// top and three of its products standing in a pool of light below, the
+// flagship in the middle and a size larger. The products are the shop's own
+// cut-out photos (photos.js), so the banner always shows what is inside.
 const BANNERS = {
-  'Forerunner': { key: 'forerunner', model: 'Forerunner® 970', bg: ['#0b1a3a', '#1663c7'], ink: '#ffffff', scene: 'track' },
-  'fēnix': { key: 'fenix', model: 'fēnix® 9', bg: ['#141821', '#4a5568'], ink: '#ffffff', scene: 'peaks' },
-  'Cirqa': { key: 'cirqa', model: 'CIRQA™ Smart Band', bg: ['#0e6f78', '#5cc5c0'], ink: '#ffffff', scene: 'rings' },
-  'MARQ': { key: 'marq', model: 'MARQ® (Gen 3)', bg: ['#0b0b0d', '#24221d'], ink: '#efe3bf', scene: 'gold' },
-  'Venu': { key: 'venu', model: 'Venu® 4', bg: ['#c9705f', '#f2b8a6'], ink: '#ffffff', scene: 'blobs' },
-  'STRIKER': { key: 'striker', model: 'STRIKER™ Vivid 7sv', bg: ['#02182c', '#0b5f8e'], ink: '#ffffff', scene: 'sonar' },
-  'GPSMAP': { key: 'gpsmap', model: 'GPSMAP® H1/H1i Plus', bg: ['#3b3426', '#8a7650'], ink: '#ffffff', scene: 'topo' },
-  'Montana': { key: 'montana', model: 'Montana® 710/760', bg: ['#16301f', '#4f7a52'], ink: '#ffffff', scene: 'peaks' },
-  'Approach': { key: 'approach', model: 'Approach® S72', bg: ['#1d5e2a', '#7cc576'], ink: '#ffffff', scene: 'fairway' },
+  'Forerunner': { show: ['fr265', 'fr970', 'fr570'], bg: ['#071430', '#1663c7'], accent: '#ff7a2f', scene: 'track' },
+  'fēnix': { show: ['fenix8-47', 'fenix9pro47', 'fenixE'], bg: ['#0d1017', '#4a5568'], accent: '#d8dde5', scene: 'peaks' },
+  'Cirqa': { show: ['cirqa--1', 'cirqa', 'cirqa--2'], bg: ['#08545c', '#5cc5c0'], accent: '#e6fffb', scene: 'rings' },
+  'MARQ': { show: ['marq-aviator', 'marq-carbon', 'marq-adventurer'], bg: ['#050506', '#2a2620'], accent: '#c9b27a', ink: '#efe3bf', scene: 'gold' },
+  'Venu': { show: ['venux1', 'venu4', 'venu3'], bg: ['#a8503f', '#f2b8a6'], accent: '#ffffff', scene: 'blobs' },
+  'STRIKER': { show: ['striker4', 'striker9', 'striker'], bg: ['#010f1e', '#0b5f8e'], accent: '#5fd0ff', scene: 'sonar' },
+  'GPSMAP': { show: ['gpsmap67', 'gpsmaph1i', 'gpsmap67i'], bg: ['#2a241a', '#8a7650'], accent: '#ffcf5a', scene: 'topo' },
+  'Montana': { show: ['montana710', 'montana760i'], bg: ['#0f2416', '#4f7a52'], accent: '#c7f08a', scene: 'peaks' },
+  'Approach': { show: ['approachs44', 'approachs70', 'approachs12'], bg: ['#123f1c', '#7cc576'], accent: '#ffffff', scene: 'fairway' },
 };
 export function bannerTex(name, aspect) {
-  const B = BANNERS[name] ?? { bg: ['#f5f5f3', '#dcdcdc'], ink: '#121316', scene: null };
-  const Hh = 512, W = Math.round(Hh * aspect), P = W * 0.56; // P: where the white photo panel starts
-  const p = B.key ? photo(B.key) : null;
-  const paint = (g) => {
-    const grd = g.createLinearGradient(0, 0, W, Hh); grd.addColorStop(0, B.bg[0]); grd.addColorStop(1, B.bg[1]);
+  const B = BANNERS[name] ?? { show: [], bg: ['#16171b', '#34363d'], scene: null }; // no line yet: a plain lit panel
+  const Hh = 512, W = Math.round(Hh * aspect);
+  return canvasTex(W, Hh, (g) => {
+    const grd = g.createLinearGradient(0, 0, W * 0.4, Hh); grd.addColorStop(0, B.bg[0]); grd.addColorStop(1, B.bg[1]);
     g.fillStyle = grd; g.fillRect(0, 0, W, Hh);
-    scene(g, B.scene, P + 60, Hh);
-    // the product's name, as big as the coloured half allows
-    g.fillStyle = B.ink; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-    if (B.model) productName(g, B.model, P * 0.08, P * 0.8, Hh);
-    // slanted white panel with the product photo
-    g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 24;
-    g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(P + 70, 0); g.lineTo(W, 0); g.lineTo(W, Hh); g.lineTo(P - 10, Hh); g.closePath(); g.fill(); g.restore();
-    const cx = (P + 30 + W) / 2;
-    if (p?.img) { const s = Hh * 0.9, m = p.img.naturalWidth * 0.06; g.drawImage(p.img, m, m, p.img.naturalWidth - 2 * m, p.img.naturalHeight - 2 * m, cx - s / 2, Hh * 0.01, s, s); }
-  };
-  const tex = canvasTex(W, Hh, paint);
-  if (p && !p.img) p.waiting.push(() => { paint(tex.image.getContext('2d')); tex.needsUpdate = true; });
-  return tex;
-}
-// A product name with its ® / ™ set small and raised, as Garmin writes them.
-// One line if it fits, else the series on top and the model below.
-function productName(g, text, x, maxW, H) {
-  const parts = (t) => t.split(/([®™])/).filter(Boolean);
-  const width = (t, size) => parts(t).reduce((w, s) => { g.font = `700 ${/[®™]/.test(s) ? size * 0.4 : size}px ${FONT}`; return w + g.measureText(s).width; }, 0);
-  const draw = (t, y, size) => {
-    const k = Math.min(1, maxW / width(t, size));
-    g.save(); g.translate(x, y); g.scale(k, 1); let cx = 0;
-    for (const s of parts(t)) {
-      const mark = /[®™]/.test(s);
-      g.font = `700 ${mark ? size * 0.4 : size}px ${FONT}`;
-      g.fillText(s, cx + (mark ? 3 : 0), mark ? -size * 0.42 : 0); cx += g.measureText(s).width + (mark ? 6 : 0);
+    scene(g, B.scene, W, Hh);
+    if (name) {
+      // the name, wide and tracked out, with a short accent rule under it
+      g.fillStyle = B.ink ?? '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+      g.font = `700 118px ${FONT}`; g.letterSpacing = '10px';
+      const tw = g.measureText(name).width, k = Math.min(1, (W * 0.86) / tw);
+      g.save(); g.translate(W / 2 + 5, 132); g.scale(k, 1); g.fillText(name, 0, 0); g.restore();
+      g.letterSpacing = '0px';
+      g.fillStyle = B.accent; g.fillRect(W / 2 - 46, 152, 92, 6);
     }
-    g.restore();
-  };
-  g.letterSpacing = '1px';
-  if (width(text, 132) <= maxW * 1.08) draw(text, H / 2 + 34, 132);
-  else { const sp = text.indexOf(' '); draw(text.slice(0, sp), H / 2 - 18, 118); draw(text.slice(sp + 1), H / 2 + 92, 104); }
-  g.letterSpacing = '0px';
+    // a pool of light on the floor the products stand on
+    const floor = Hh - 34, pool = g.createRadialGradient(W / 2, floor, 10, W / 2, floor, W * 0.5);
+    pool.addColorStop(0, 'rgba(255,255,255,.34)'); pool.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = pool; g.fillRect(0, 170, W, Hh - 170);
+    const n = B.show.length, slot = Math.min(W / (n + 0.4), 330);
+    B.show.forEach((id, i) => {
+      const hero = i === (n - 1) / 2 || (n === 2 && i === 1), x = W / 2 + (i - (n - 1) / 2) * slot, h = hero ? 300 : 238;
+      g.save(); g.fillStyle = 'rgba(0,0,0,.38)'; g.filter = 'blur(8px)'; g.beginPath(); g.ellipse(x, floor + 4, slot * 0.3, 9, 0, 0, Math.PI * 2); g.fill(); g.restore();
+      drawPhoto(g, id, x, floor, slot * 0.86, h);
+    });
+    // fine light rule inside the frame
+    g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = 3; g.strokeRect(12, 12, W - 24, Hh - 24);
+  });
 }
 function scene(g, kind, W, H) {
   g.save();

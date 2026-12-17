@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 // Helvetiker Bold (from three.js), cut down to the letters the shop's signs use.
 import fontJson from './assets/letters.typeface.json';
 import { brandTex, sonarTex } from './art.js';
+import { canvasTex } from './textures.js';
 
 // Props modelled from photos of the real shop. Units are metres, every prop
 // stands on y = 0 and faces +z unless noted.
@@ -201,42 +202,86 @@ export function santa(look = 'red') {
 
 // ── equipment ───────────────────────────────────────────
 // Tacx-style smart bike, side profile traced from the photo. Handlebar at -x.
+// Tacx NEO Bike Plus, modelled from Garmin's side photo. Metres; x runs from
+// the saddle (−) to the tablet (+), y up, z across; the feet stand on y = 0.
+// Black hexagonal flywheel housing with the cream flywheel showing on both
+// sides, a V frame (seat tube and the forward column), a slim leg front and
+// back on crosswise feet (the rear one topped in Tacx blue), drop bars with
+// blue shifter tips, and a tablet arm with two fans either side of the tablet.
 export function smartBike() {
-  const g = new THREE.Group(), black = std('#17181b', 0.42, 0.25), gloss = std('#0c0d0f', 0.2, 0.4), silver = std('#aeb2b7', 0.3, 0.7), grey = std('#55595e', 0.35, 0.5);
-  const poly = (pts, d, mat, z = 0, bevel = 0.008) => {
-    const s = new THREE.Shape(); pts.forEach(([x, y], i) => s[i ? 'lineTo' : 'moveTo'](x, y));
-    return put(g, new THREE.ExtrudeGeometry(s, { depth: d - bevel * 2, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2 }), mat, 0, 0, z - d / 2 + bevel);
+  const g = new THREE.Group();
+  const frame = std('#141518', 0.55, 0.2), gloss = std('#0b0c0e', 0.22, 0.4), satin = std('#26282c', 0.4, 0.3);
+  const blue = std('#1b9fe2', 0.35, 0.05), cream = std('#dcc6a6', 0.7), steel = std('#b9bdc2', 0.3, 0.8), rubber = std('#1c1d1f', 0.9);
+  const poly = (pts, d, mat, z = 0, bevel = 0.012) => {
+    const s = new THREE.Shape(); pts.forEach(([x, y], k) => s[k ? 'lineTo' : 'moveTo'](x, y));
+    return put(g, new THREE.ExtrudeGeometry(s, { depth: d - bevel * 2, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3, curveSegments: 6 }), mat, 0, 0, z - d / 2 + bevel);
   };
-  // main V frame and rear drive housing
-  poly([[-0.42, 0.93], [-0.32, 0.94], [-0.19, 0.62], [-0.15, 0.585], [-0.05, 0.6], [-0.01, 0.65], [0.1, 0.93], [0.2, 0.93], [0.2, 0.8], [0.27, 0.77], [0.56, 0.7], [0.6, 0.64], [0.62, 0.5], [0.59, 0.4], [0.5, 0.34], [0.34, 0.31], [0.12, 0.33], [-0.02, 0.36], [-0.17, 0.34], [-0.34, 0.47]], 0.12, black);
-  poly([[-0.2, 0.62], [-0.15, 0.575], [-0.05, 0.59], [0, 0.65], [0.1, 0.94], [0.085, 0.95], [-0.02, 0.665], [-0.06, 0.612], [-0.15, 0.6], [-0.185, 0.63], [-0.31, 0.95], [-0.325, 0.94]], 0.124, gloss, 0, 0.002);
-  // legs
-  poly([[-0.36, 0.52], [-0.14, 0.38], [-0.6, 0.0], [-0.7, 0.0], [-0.7, 0.035]], 0.075, black);
-  poly([[0.3, 0.36], [0.5, 0.38], [0.78, 0.07], [0.78, 0.0], [0.64, 0.0]], 0.08, black);
-  poly([[0.34, 0.345], [0.47, 0.36], [0.745, 0.06], [0.745, 0.02], [0.655, 0.02]], 0.086, grey, 0, 0.002);
-  for (const x of [-0.62, 0.7]) put(g, R(0.07, 0.035, 0.5, 0.015), black, x, 0.0185, 0);
-  // drive cover, hub and bolts on both sides
+  // housing round the flywheel, seat tube, forward column
+  poly([[-0.46, 0.42], [-0.405, 0.585], [-0.18, 0.655], [-0.07, 0.665], [0.04, 0.46], [0.06, 0.3], [-0.1, 0.2], [-0.33, 0.175], [-0.46, 0.28]], 0.17, frame);
+  poly([[-0.185, 0.6], [-0.07, 0.62], [-0.083, 0.865], [-0.172, 0.865]], 0.095, frame, 0, 0.008);
+  poly([[-0.01, 0.43], [0.085, 0.33], [0.25, 0.8], [0.155, 0.83]], 0.115, frame, 0, 0.01);
+  // legs and feet
+  poly([[-0.0, 0.33], [0.1, 0.25], [0.5, 0.045], [0.5, 0.012], [0.37, 0.012]], 0.08, frame, 0, 0.008);
+  poly([[-0.41, 0.26], [-0.28, 0.19], [-0.47, 0.045], [-0.57, 0.045]], 0.09, frame, 0, 0.008);
+  put(g, R(0.15, 0.045, 0.62, 0.012), frame, -0.53, 0.024, 0); put(g, R(0.13, 0.012, 0.6, 0.004), blue, -0.53, 0.05, 0);
+  put(g, R(0.13, 0.04, 0.5, 0.012), frame, 0.45, 0.022, 0);
+  for (const [x, w] of [[-0.53, 0.3], [0.45, 0.24]]) for (const s of [-1, 1]) put(g, C(0.02, 0.022, 0.012, 12), rubber, x, 0.006, s * w);
+  // flywheel windows, hub, little ports, logos: both sides
   for (const s of [-1, 1]) {
-    put(g, C(0.155, 0.16, 0.02, 48), std('#1f2124', 0.5, 0.2), 0.33, 0.52, s * 0.066, Math.PI / 2); put(g, new THREE.TorusGeometry(0.155, 0.006, 8, 48), gloss, 0.33, 0.52, s * 0.076);
-    put(g, C(0.036, 0.036, 0.008), silver, 0.33, 0.53, s * 0.079, Math.PI / 2); put(g, C(0.013, 0.013, 0.012), grey, 0.33, 0.53, s * 0.08, Math.PI / 2);
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; put(g, C(0.006, 0.006, 0.006, 8), silver, 0.33 + Math.cos(a) * 0.06, 0.53 + Math.sin(a) * 0.06, s * 0.079, Math.PI / 2); }
-    for (const [x, y] of [[-0.35, 0.88], [-0.25, 0.7], [-0.3, 0.55], [0.15, 0.86], [0.57, 0.62], [0.58, 0.45], [0.16, 0.38], [0.02, 0.4]]) put(g, C(0.004, 0.004, 0.005, 8), silver, x, y, s * 0.061, Math.PI / 2);
-    // crank + pedal
-    const dir = s; rod(g, [0.08, 0.45, s * 0.07], [0.08 - dir * 0.09, 0.45 - dir * 0.14, s * 0.095], 0.014, black); put(g, R(0.1, 0.022, 0.07, 0.008), gloss, 0.08 - dir * 0.1, 0.45 - dir * 0.15, s * 0.14, 0, 0, 0.5);
-    const tacx = put(g, new THREE.PlaneGeometry(0.11, 0.035), texMat('tacx', () => brandTex('Tacx', '#25a8e0', { w: 256, h: 84 })), 0.66, 0.085, s * 0.0455, 0, s < 0 ? Math.PI : 0); tacx.rotation.z = s * -0.82; tacx.castShadow = false;
-    const neo = put(g, new THREE.PlaneGeometry(0.08, 0.016), texMat('neo', () => brandTex('NEOBIKE', '#e8eaec', { w: 256, h: 52 })), 0.15, 0.9, s * 0.0625, 0, s < 0 ? Math.PI : 0); neo.castShadow = false;
+    put(g, C(0.108, 0.108, 0.01, 48), cream, -0.22, 0.43, s * 0.086, Math.PI / 2);
+    put(g, new THREE.TorusGeometry(0.11, 0.008, 8, 48), gloss, -0.22, 0.43, s * 0.088);
+    put(g, C(0.045, 0.045, 0.012, 32), gloss, -0.22, 0.43, s * 0.094, Math.PI / 2);
+    put(g, C(0.012, 0.012, 0.01, 12), steel, -0.22, 0.43, s * 0.1, Math.PI / 2);
+    for (const [x, y] of [[-0.41, 0.34], [-0.09, 0.53]]) put(g, C(0.014, 0.014, 0.006, 16), gloss, x, y, s * 0.087, Math.PI / 2);
+    const logo = put(g, new THREE.PlaneGeometry(0.12, 0.036), texMat('tacx', () => brandTex('Tacx', '#25a8e0', { w: 256, h: 84 })), 0.3, 0.15, s * 0.0415, 0, s < 0 ? Math.PI : 0, 0);
+    logo.rotation.z = s < 0 ? 0.5 : -0.5; logo.castShadow = false;
+    // crank and pedal, the two sides opposite
+    const ang = s > 0 ? -0.75 : Math.PI - 0.75, L = 0.17, ex = -0.22 + Math.cos(ang) * L, ey = 0.43 + Math.sin(ang) * L;
+    put(g, R(L + 0.04, 0.038, 0.022, 0.012), satin, -0.22 + Math.cos(ang) * L / 2, 0.43 + Math.sin(ang) * L / 2, s * 0.112, 0, 0, ang);
+    put(g, C(0.03, 0.03, 0.03, 20), gloss, -0.22, 0.43, s * 0.11, Math.PI / 2);
+    put(g, C(0.009, 0.009, 0.06, 10), steel, ex, ey, s * 0.14, Math.PI / 2);
+    put(g, R(0.095, 0.022, 0.075, 0.008), gloss, ex, ey, s * 0.185);
   }
-  put(g, C(0.05, 0.05, 0.15), gloss, 0.08, 0.45, 0, Math.PI / 2);
-  // seat post, rail and saddle
-  rod(g, [0.15, 0.9, 0], [0.17, 1.02, 0], 0.028, gloss); put(g, R(0.24, 0.035, 0.04, 0.006), gloss, 0.23, 1.02, 0); for (let i = 0; i < 8; i++) put(g, B(0.012, 0.012, 0.042), silver, 0.15 + i * 0.024, 1.02, 0);
-  const sad = new THREE.Shape(); sad.moveTo(-0.14, -0.018); sad.quadraticCurveTo(0, -0.03, 0.06, -0.075); sad.quadraticCurveTo(0.13, -0.085, 0.14, -0.03); sad.lineTo(0.14, 0.03); sad.quadraticCurveTo(0.13, 0.085, 0.06, 0.075); sad.quadraticCurveTo(0, 0.03, -0.14, 0.018);
-  put(g, new THREE.ExtrudeGeometry(sad, { depth: 0.02, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.012, bevelSegments: 3 }), std('#222326', 0.6), 0.14, 1.07, 0, -Math.PI / 2, 0, 0.0); put(g, B(0.15, 0.03, 0.03), gloss, 0.15, 1.05, 0);
-  // handlebar, drops, tablet rail, coiled cable
-  rod(g, [-0.37, 0.92, 0], [-0.385, 1.06, 0], 0.03, gloss); put(g, R(0.3, 0.03, 0.045, 0.008), gloss, -0.47, 1.06, 0); put(g, R(0.035, 0.04, 0.03, 0.006), gloss, -0.5, 1.09, 0);
-  rod(g, [-0.5, 1.05, -0.21], [-0.5, 1.05, 0.21], 0.015, black);
-  for (const s of [-1, 1]) { tube(g, [[-0.5, 1.05, s * 0.2], [-0.6, 1.045, s * 0.215], [-0.645, 0.98, s * 0.215], [-0.6, 0.91, s * 0.215], [-0.52, 0.9, s * 0.215]], 0.015, black); put(g, R(0.03, 0.075, 0.03, 0.01), gloss, -0.635, 1.05, s * 0.215, 0, 0, 0.4); }
-  const coil = []; for (let i = 0; i < 90; i++) { const a = i * 0.8; coil.push([-0.62 + Math.sin(i * 0.035) * -0.04 + Math.cos(a) * 0.008, 1.04 - i * 0.0028, 0.03 + Math.sin(a) * 0.008]); }
-  tube(g, coil, 0.0025, black, 260);
+  // saddle on its slide rail, with the clamp lever below
+  rod(g, [-0.128, 0.86, 0], [-0.134, 0.94, 0], 0.024, gloss);
+  put(g, R(0.22, 0.034, 0.05, 0.008), gloss, -0.2, 0.952, 0); put(g, R(0.06, 0.05, 0.07, 0.01), satin, -0.13, 0.93, 0);
+  put(g, C(0.016, 0.016, 0.05, 12), satin, -0.27, 0.92, 0.04, Math.PI / 2); put(g, R(0.03, 0.05, 0.012, 0.006), satin, -0.27, 0.9, 0.07);
+  const sad = new THREE.Shape(); sad.moveTo(-0.14, -0.02); sad.quadraticCurveTo(0, -0.03, 0.06, -0.075); sad.quadraticCurveTo(0.13, -0.085, 0.14, -0.03); sad.lineTo(0.14, 0.03); sad.quadraticCurveTo(0.13, 0.085, 0.06, 0.075); sad.quadraticCurveTo(0, 0.03, -0.14, 0.02);
+  put(g, new THREE.ExtrudeGeometry(sad, { depth: 0.02, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.014, bevelSegments: 3 }), std('#1f2023', 0.65), -0.17, 0.99, 0, -Math.PI / 2, Math.PI, 0);
+  // stem, bar, hoods and drops
+  rod(g, [0.2, 0.81, 0], [0.235, 0.94, 0], 0.03, gloss); put(g, R(0.1, 0.04, 0.06, 0.01), gloss, 0.255, 0.95, 0);
+  rod(g, [0.26, 0.955, -0.2], [0.26, 0.955, 0.2], 0.016, frame);
+  for (const s of [-1, 1]) {
+    rod(g, [0.26, 0.955, s * 0.2], [0.35, 0.955, s * 0.205], 0.016, frame);
+    tube(g, [[0.35, 0.955, s * 0.205], [0.41, 0.94, s * 0.21], [0.43, 0.88, s * 0.21], [0.4, 0.83, s * 0.21], [0.33, 0.825, s * 0.21]], 0.015, frame, 24);
+    put(g, R(0.035, 0.085, 0.032, 0.012), gloss, 0.375, 0.985, s * 0.205, 0, 0, -0.35);
+    put(g, R(0.016, 0.07, 0.02, 0.006), satin, 0.395, 0.92, s * 0.205, 0, 0, 0.2); put(g, R(0.018, 0.02, 0.022, 0.006), blue, 0.402, 0.876, s * 0.205, 0, 0, 0.2);
+  }
+  const coil = []; for (let k = 0; k < 80; k++) { const t = k / 79, a2 = k * 0.85; coil.push([0.27 - t * 0.05 + Math.cos(a2) * 0.008, 0.93 - t * 0.12, 0.06 + Math.sin(a2) * 0.008]); }
+  tube(g, coil, 0.0025, frame, 240);
+  // tablet arm, tablet facing the rider, and a fan either side
+  rod(g, [0.27, 0.96, 0], [0.51, 1.06, 0], 0.018, gloss); put(g, R(0.05, 0.05, 0.05, 0.01), gloss, 0.51, 1.07, 0);
+  const tab = new THREE.Group(); tab.position.set(0.535, 1.13, 0); tab.rotation.z = -0.28; g.add(tab);
+  put(tab, R(0.014, 0.18, 0.27, 0.01), gloss, 0, 0, 0);
+  const scr = put(tab, new THREE.PlaneGeometry(0.25, 0.16), texMat('neo-ride', () => canvasTex(256, 164, (c2, w, h) => {
+    const sky = c2.createLinearGradient(0, 0, 0, h * 0.55); sky.addColorStop(0, '#9fc3e6'); sky.addColorStop(1, '#e4eef5'); c2.fillStyle = sky; c2.fillRect(0, 0, w, h);
+    c2.fillStyle = '#5d8a3a'; c2.fillRect(0, h * 0.5, w, h * 0.5); c2.fillStyle = '#3f6a2a'; for (let x = 0; x < w; x += 18) c2.fillRect(x, h * 0.36 - (x % 36), 14, h * 0.18 + (x % 36));
+    c2.fillStyle = '#6c6e70'; c2.beginPath(); c2.moveTo(w * 0.47, h * 0.52); c2.lineTo(w * 0.53, h * 0.52); c2.lineTo(w * 0.85, h); c2.lineTo(w * 0.15, h); c2.fill();
+    c2.strokeStyle = '#f2f2f2'; c2.lineWidth = 3; c2.setLineDash([10, 10]); c2.beginPath(); c2.moveTo(w * 0.5, h * 0.54); c2.lineTo(w * 0.5, h); c2.stroke();
+    c2.fillStyle = 'rgba(20,22,26,.75)'; c2.fillRect(8, 8, 58, 70); c2.fillStyle = '#fff'; c2.font = '600 15px Barlow'; ['248 W', '92 rpm', '31.4'].forEach((s2, k) => c2.fillText(s2, 13, 28 + k * 20));
+  }), { lit: true, transparent: false }), -0.008, 0, 0, 0, -Math.PI / 2, 0); scr.castShadow = false;
+  for (const s of [-1, 1]) {
+    rod(g, [0.51, 1.07, 0], [0.53, 1.09, s * 0.2], 0.012, gloss);
+    const fan = new THREE.Group(); fan.position.set(0.53, 1.09, s * 0.205); g.add(fan);
+    put(fan, C(0.068, 0.068, 0.055, 32), gloss, 0, 0, 0, 0, 0, Math.PI / 2);
+    put(fan, new THREE.TorusGeometry(0.06, 0.007, 8, 32), satin, -0.029, 0, 0, 0, Math.PI / 2, 0);
+    const grille = put(fan, new THREE.CircleGeometry(0.058, 32), texMat('fan-grille', () => canvasTex(128, 128, (c2, w) => {
+      c2.fillStyle = '#121315'; c2.fillRect(0, 0, w, w); c2.strokeStyle = '#3a3c40'; c2.lineWidth = 3;
+      for (const r of [14, 26, 38, 50, 61]) { c2.beginPath(); c2.arc(64, 64, r, 0, 7); c2.stroke(); }
+      for (let k = 0; k < 8; k++) { const t = (k / 8) * Math.PI * 2; c2.beginPath(); c2.moveTo(64, 64); c2.lineTo(64 + Math.cos(t) * 62, 64 + Math.sin(t) * 62); c2.stroke(); }
+      c2.fillStyle = '#26282c'; c2.beginPath(); c2.arc(64, 64, 11, 0, 7); c2.fill();
+    }), { lit: true, transparent: false }), -0.0285, 0, 0, 0, -Math.PI / 2, 0); grille.castShadow = false;
+  }
   return g;
 }
 

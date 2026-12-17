@@ -162,6 +162,16 @@ export function photoThumb(p) {
   });
 }
 
+// Paint a product's cut-out into a 2D canvas (the cabinet banners): as big as
+// fits in w × h, centred on x, standing on the line y. Returns its size.
+export function drawPhoto(g, id, x, y, w, h) {
+  const I = info.get(id);
+  if (!I || !atlasImg) return null;
+  const k = Math.min(w / I.w, h / I.h), dw = I.w * k, dh = I.h * k;
+  g.drawImage(atlasImg, I.x, I.y, I.w, I.h, x - dw / 2, y - dh, dw, dh);
+  return [dw, dh];
+}
+
 // baked meshes keep the billboard; their bounds are only the base points
 export function unCullPhotos(root) {
   root.traverse((o) => { if (o.isMesh && o.material === shopMat) o.frustumCulled = false; });

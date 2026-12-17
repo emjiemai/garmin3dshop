@@ -270,23 +270,34 @@ canvas.addEventListener('pointerdown', (e) => {
   if (e.button === 0) app.interact();
   if (e.button === 2) app.inspect();
 });
-canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+// Right-click inspects a product, and the card opens under the mouse, so the
+// browser's own menu is blocked everywhere, not just on the 3D view. Text
+// fields keep it, for paste.
+addEventListener('contextmenu', (e) => { if (!e.target.closest?.('input, textarea')) e.preventDefault(); });
 
 // ── interaction ──────────────────────────────────────
 const ray = new THREE.Raycaster();
 ray.far = 2.8;
 const center = new THREE.Vector2(0, 0);
 let hovered = null; // product id | 'counter' | a cabinet door | null
+const aimedAt = new THREE.Vector3(); // where the aiming ray last hit
 
 function pick(ndc = center) {
   ray.setFromCamera(ndc, camera);
-  const hit = ray.intersectObjects(store.pickables, true)[0];
-  if (!hit) return null;
-  let o = hit.object;
-  while (o && !o.userData.pid && !o.userData.counter && !o.userData.door) o = o.parent;
-  if (!o) return null;
-  if (o.userData.door) return o;
-  return o.userData.counter ? 'counter' : o.userData.pid;
+  // An open door swings out into the aisle; something just behind it (a
+  // product it hides) wins, otherwise the door answers so it can be shut.
+  let openDoor = null, doorAt = 0;
+  for (const hit of ray.intersectObjects(store.pickables, true)) {
+    if (openDoor && hit.distance - doorAt > 0.6) break;
+    let o = hit.object;
+    while (o && !o.userData.pid && !o.userData.counter && !o.userData.door) o = o.parent;
+    if (!o) return openDoor;
+    if (o.userData.door?.open) { if (!openDoor) { openDoor = o; doorAt = hit.distance; } continue; }
+    aimedAt.copy(hit.point);
+    if (o.userData.door) return o;
+    return o.userData.counter ? 'counter' : o.userData.pid;
+  }
+  return openDoor;
 }
 function setHover(id) {
   if (id === hovered) return;
@@ -314,14 +325,16 @@ app.take = (id, { fromUI } = {}) => {
   sound('add');
   if (!fromUI) {
     ui.toast(t('toast.added', { name: p.name }));
-    flyToCart(id);
+    flyToCart(id, aimedAt);
   }
 };
 
 // a copy of the product flies from the display toward the cart button
 const flyers = [];
-function flyToCart(id) {
-  const slot = nearestSlot(id);
+// The copy leaves from the very item that was aimed at: one product can stand
+// in several places on the same shelf, all sharing one approach point.
+function flyToCart(id, at) {
+  const slot = aimedSlot(id, at) ?? nearestSlot(id);
   if (!slot) return;
   const src = slot.obj;
   const copy = slot.make ? slot.make() : src.clone(); // boxed stock flies as one box
@@ -343,6 +356,19 @@ function updateFlyers(dt) {
     f.obj.rotation.y += dt * 6;
     if (k >= 1) { scene.remove(f.obj); flyers.splice(i, 1); }
   }
+}
+
+const _sp = new THREE.Vector3();
+function aimedSlot(id, at) {
+  const list = store.slots.get(id);
+  if (!list || !at) return null;
+  let best = null, bestD = 0.35; // further than this, the ray hit something else
+  for (const s of list) {
+    if (s.make) _sp.copy(s.at); else s.obj.getWorldPosition(_sp);
+    const d = _sp.distanceTo(at);
+    if (d < bestD) { best = s; bestD = d; }
+  }
+  return best;
 }
 
 function nearestSlot(id) {

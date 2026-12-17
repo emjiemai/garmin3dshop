@@ -1,4 +1,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0f12; overscroll-behavior: none; touch-action: none; }
+/* clicks in the shop should never select text; form fields still can */
+body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+input, textarea { user-select: text; -webkit-user-select: text; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
 
 .ui {
