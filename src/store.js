@@ -3,17 +3,19 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { CATEGORIES, productById } from './catalog.js';
 import { buildProduct, mergeByMaterial } from './models.js';
-import { priceTagTex, canvasTex, FONT_BODY } from './textures.js';
-import { posterArt, plankFloorTex, zebraTex, duskTex, exitTex, qrCardTex, brandTex, carton, logoTex } from './art.js';
-import { boxType, singleBox, stack, stackWidth } from './packaging.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { unCullPhotos } from './photos.js';
+import { priceTagAtlas, drawPriceTag, TAG, canvasTex, FONT_BODY } from './textures.js';
+import { posterArt, plankFloorTex, zebraTex, duskTex, exitTex, qrCardTex, brandTex, carton, bannerTex } from './art.js';
+import { boxType, singleBox, stack, stackWidth, packBoxes } from './packaging.js';
 import * as D from './decor.js';
 import { catName, fmt, t } from './i18n.js';
 
-// Room rebuilt from photos of the real shop, 8.4 m deep by 7.6 m wide. Seen from above, north up:
+// Room rebuilt from photos of the real shop, 9.8 m deep by 7.6 m wide. Seen from above, north up:
 //
-//   north  4 empty LOGO cabinets facing the south ones · 4 display counters · zebra blinds
+//   north  4 empty cabinets (STRIKER, GPSMAP, Montana, Approach) · 4 display counters · zebra blinds · tree
 //   east   cash desk, oak shelving under the lit GARMIN letters, tree
-//   south  marine cabinet · mirror pier · 4 empty cabinets under LOGO placeholders
+//   south  5 empty watch cabinets (Forerunner, fēnix, Cirqa, MARQ, Venu) · mirror pier · marine cabinet
 //   west   window counter · glass entrance · TANITA pier with bike · Fenix counter
 //
 // Which product sits where is all in LAYOUT. Every product needs one spot.
@@ -43,7 +45,7 @@ export const LAYOUT = {
     },
     handheld: {
       poster: 'hiker', label: 'outdoor',
-      items: [['gpsmap67', { trim: '#8d8268' }], 'etrex32', ['gpsmap67', { trim: '#6e6244', body: '#3a352a' }], 'gpsmap67i', ['gpsmap67', { trim: '#4d5157' }], ['etrex32', { body: '#2a2c30', trim: '#c9a93a' }], 'messengerplus'],
+      items: ['gpsmap67', 'etrex32', 'gpsmap67', 'gpsmap67i', 'gpsmap67', ['etrex32', { body: '#2a2c30', trim: '#c9a93a' }], 'messengerplus'],
       drawer: [['hrm200'], ['inreachmini2'], ['edge1050'], ['edge850'], ['edge550'], ['edge130'], ['varia']],
     },
     window: {
@@ -52,9 +54,86 @@ export const LAYOUT = {
       drawer: ['#2c3a66', '#26345e', '#34457a', '#2c4a8a', '#c4b896', '#bdb08c', '#c8606a'].map((s) => ['quickfit22', { strap: s }]),
     },
   },
-  // The glass cabinets, each under a lit LOGO placeholder for its product line, left → right
-  // as you face them. The same row stands on the south and the north wall. Shelves and light only: the planogram comes later.
-  logos: ['LOGO', 'LOGO', 'LOGO', 'LOGO'],
+  // Tall glass cabinets, one product line each under its lit banner, left → right
+  // as you face them: watches on the right as you come in, the rest opposite.
+  logos: { south: ['Forerunner', 'fēnix', 'Cirqa', 'MARQ', 'Venu'], north: ['STRIKER', 'GPSMAP', 'Montana', 'Approach'] },
+  // What stands in each cabinet: display units on the top three shelves (top
+  // first), then the boxed stock on the bottom shelf and the cabinet floor.
+  // Every cabinet is full: other colourways of a product show its other photos.
+  cabinets: {
+    'Forerunner': {
+      shelves: [
+        ['fr970', ['fr970', { photo: 'fr970--0' }], 'fr965', ['fr965', { photo: 'fr965--0' }], 'fr570'],
+        [['fr570', { photo: 'fr570--42' }], 'fr265', ['fr265', { photo: 'fr265--s' }], 'fr165', ['fr165', { photo: 'fr165--1' }]],
+        ['fr170', ['fr170', { photo: 'fr170--1' }], 'fr70', ['fr70', { photo: 'fr70--3' }], 'fr55'],
+      ],
+      boxes: ['fr970', 'fr965', 'fr570', 'fr265', 'fr165', 'fr170', 'fr70', 'fr55'],
+    },
+    'fēnix': {
+      shelves: [
+        ['fenix9pro47', ['fenix9pro47', { photo: 'fenix9pro47--i' }], 'fenix9-51', 'fenix9pro43', 'fenix8-43'],
+        ['fenix8-51', ['fenix8-51', { photo: 'fenix8-51--11' }], 'fenix8-47', ['fenix8-47', { photo: 'fenix8-47--21' }], 'fenixE'],
+        ['enduro3', 'epixpro', 'tactix8', 'instinct3', 'instinct3s'],
+      ],
+      boxes: ['fenix9pro47', 'fenix9-51', 'fenix9pro43', 'fenix8-51', 'fenix8-47', 'fenixE'],
+    },
+    'Cirqa': {
+      shelves: [
+        ['cirqa', ['cirqa', { photo: 'cirqa--1' }], ['cirqa', { photo: 'cirqa--2' }], 'cirqa'],
+        [['cirqa', { photo: 'cirqa--1' }], ['cirqa', { photo: 'cirqa--2' }], 'cirqa', ['cirqa', { photo: 'cirqa--1' }]],
+        ['vivosmart5', 'hrm600', 'hrm200', 'vivosmart5'],
+      ],
+      boxes: ['cirqa', 'vivosmart5', 'hrm600', 'hrm200'],
+    },
+    'MARQ': {
+      shelves: [
+        ['marq-athlete', 'marq-adventurer', 'marq-aviator', 'marq-golfer'],
+        ['marq-carbon', 'marq-damascus', 'marq-golfer-carbon'],
+        ['marq-golfer', 'marq-aviator', 'marq-adventurer', 'marq-athlete'],
+      ],
+      boxes: ['marq-athlete', 'marq-adventurer', 'marq-aviator', 'marq-golfer', 'marq-carbon'],
+    },
+    'Venu': {
+      shelves: [
+        ['venu4', 'venu4s', 'venux1', ['venux1', { photo: 'venux1--9' }], 'venu3'],
+        [['venu3', { photo: 'venu3--s' }], ['venu3', { photo: 'venu3--0' }], 'va6', ['va6', { photo: 'va6--2' }], ['va6', { photo: 'va6--3' }]],
+        ['venusq2', ['venusq2', { photo: 'venusq2--1' }], 'lily2', ['lily2', { photo: 'lily2--1' }], 'vivomove'],
+      ],
+      boxes: ['venu4', 'venux1', 'venu3', 'va6', 'venusq2', 'lily2', 'vivomove'],
+    },
+    'STRIKER': {
+      shelves: [
+        ['striker9', 'striker', 'striker9'],
+        ['striker', 'striker9', 'striker'],
+        ['striker4', 'strikercast', 'striker4', 'strikercast'],
+      ],
+      boxes: ['striker9', 'striker', 'striker4', 'strikercast'],
+    },
+    'GPSMAP': {
+      shelves: [
+        ['gpsmaph1i', 'gpsmaph1', 'gpsmaph1i', 'gpsmaph1'],
+        ['gpsmap67', 'gpsmap67i', 'gpsmap67', 'gpsmap67i'],
+        ['etrex32', 'inreachmini2', 'messengerplus', 'etrex32'],
+      ],
+      boxes: ['gpsmaph1i', 'gpsmaph1', 'gpsmap67', 'gpsmap67i', 'etrex32'],
+    },
+    'Montana': {
+      shelves: [
+        ['montana760i', 'montana710', 'montana760i', 'montana710'],
+        ['montana710', 'montana760i', 'montana710', 'montana760i'],
+        ['montana760i', 'montana710', 'montana760i', 'montana710'],
+      ],
+      boxes: ['montana760i', 'montana710'],
+    },
+    'Approach': {
+      shelves: [
+        ['approachs70', ['approachs70', { photo: 'approachs70--42' }], 'approachs44', ['approachs44', { photo: 'approachs44--1' }]],
+        ['approachs12', 'approachs70', 'approachs44', 'approachs12'],
+        ['approachr10', ['approachs70', { photo: 'approachs70--42' }], 'approachr10', ['approachs44', { photo: 'approachs44--1' }]],
+      ],
+      boxes: ['approachs70', 'approachs44', 'approachs12', 'approachr10'],
+    },
+  },
   marine: 'striker', bike: 'neobike', hrm: 'hrm600', tablet: 'tread2',
 };
 
@@ -67,9 +146,9 @@ function glassTex() {
   });
 }
 
-const HALF = 3.8, EAST = 4.6; // the back wall sits further out than the others
+const HALF = 3.8, EAST = 6.0; // the back wall sits further out than the others
 // the cash desk block was laid out against the old room; it moves as one
-const EX = 0.8, EZ = 1.7;
+const EX = 2.2, EZ = 1.7;
 export const BOUNDS = { minX: -HALF, maxX: EAST, minZ: -HALF, maxZ: HALF, height: 3.3 };
 export const SPAWN = { x: -2.35, z: 1.35, yaw: -1.2 };
 // where the assistant stands, and the doorway they greet visitors from
@@ -98,6 +177,7 @@ const M = {
 
 export function buildStore(scene, { onProgress, quality = 'high' } = {}) {
   const colliders = [], pickables = [], slots = new Map(), relabelers = [];
+  const cabDoors = []; // glass cabinet doors that open (E / tap)
   const mapRects = [], mapLabels = [];
   const root = new THREE.Group();
   scene.add(root);
@@ -174,12 +254,27 @@ export function buildStore(scene, { onProgress, quality = 'high' } = {}) {
     return inst;
   };
   const target = (g, pid, w, h, d, x, y, z) => { const m = box(g, w, h, d, new THREE.MeshBasicMaterial({ visible: false }), x, y, z, false); m.userData.pid = pid; pickables.push(m); };
+  // Price tags all share one picture (see priceTagAtlas): each gets a cell, and
+  // a change of language redraws the cells in place.
+  const tags = [], tagMat = new THREE.MeshStandardMaterial({ roughness: 0.5 });
   const tag = (g, entry, x, y, z, w, tilt) => {
     const p = productById.get(spec(entry)[0]);
     if (!p) return;
-    const m = mesh(g, new THREE.PlaneGeometry(w, w * 0.5625), new THREE.MeshStandardMaterial({ roughness: 0.5 }), x, y, z, false);
+    const geo = new THREE.PlaneGeometry(w, w * 0.5625);
+    const m = mesh(g, geo, tagMat, x, y, z, false);
     m.rotation.x = tilt;
-    relabel(m, () => priceTagTex(p, p.name, fmt(p.price), p.old ? fmt(p.old) : '', t('sum')));
+    tags.push({ p, geo });
+  };
+  const finishTags = () => {
+    const tex = priceTagAtlas(tags.length), W = tex.image.width, Hh = tex.image.height;
+    tagMat.map = tex;
+    tags.forEach(({ geo }, i) => {
+      const u0 = ((i % TAG.cols) * TAG.w + 1) / W, u1 = ((i % TAG.cols + 1) * TAG.w - 1) / W;
+      const v1 = 1 - (Math.floor(i / TAG.cols) * TAG.h + 1) / Hh, v0 = 1 - ((Math.floor(i / TAG.cols) + 1) * TAG.h - 1) / Hh;
+      geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([u0, v1, u1, v1, u0, v0, u1, v0]), 2));
+    });
+    const draw = () => tags.forEach(({ p }, i) => drawPriceTag(tex, i, p, p.name, fmt(p.price), p.old ? fmt(p.old) : '', t('sum')));
+    draw(); relabelers.push(draw);
   };
 
   // ── shell ────────────────────────────────────────────
@@ -194,22 +289,22 @@ export function buildStore(scene, { onProgress, quality = 'high' } = {}) {
     slab(root, -HALF - 0.1, -HALF, 0, H, -HALF, 0.42, M.charcoal, false);             // west, beyond the entrance
     // black bulkheads that frame the white ceiling
     slab(root, -HALF, EAST, 2.92, H, -HALF, -HALF + 0.42, M.blackMatte, false);
-    slab(root, 0.35, EAST, 2.78, H, HALF - 0.75, HALF, M.blackMatte, false);
-    slab(root, -HALF, 0.35, 3.22, H, HALF - 0.75, HALF, M.blackMatte, false);
+    slab(root, 2.7, EAST, 2.78, H, HALF - 0.75, HALF, M.blackMatte, false); // starts 5 cm before the mirror pier so their faces never coincide
+    slab(root, -HALF, 2.7, 3.22, H, HALF - 0.75, HALF, M.blackMatte, false);
     slab(root, -HALF, -HALF + 0.35, 2.98, H, 0.4, HALF, M.blackMatte, false);
     slab(root, -HALF, -HALF + 0.42, 2.92, H, -HALF, -1.5, M.blackMatte, false);
     // white skirting
     slab(root, EAST - 0.015, EAST, 0, 0.1, 0.7, HALF, M.blackMatte, false);
-    slab(root, 0.35, EAST, 0, 0.1, HALF - 0.015, HALF, M.offWhite, false);
+    slab(root, 2.75, EAST, 0, 0.1, HALF - 0.015, HALF, M.offWhite, false);
     // recessed twin downlights
-    for (const [x, z] of [[-2.2, -1], [-0.4, -1], [-2.2, 0.9], [-0.4, 0.9], [1.2, -1.6], [1.2, 1.0], [3.4, -0.9], [3.4, 1.6], [3.6, 2.9]]) {
+    for (const [x, z] of [[-2.2, -1], [-0.4, -1], [-2.2, 0.9], [-0.4, 0.9], [1.6, -1], [1.6, 0.9], [4.8, -0.9], [4.8, 1.6], [4.6, 2.9]]) {
       box(root, 0.2, 0.006, 0.1, M.offWhite, x, H - 0.003, z, false);
       for (const s of [-1, 1]) { const d = mesh(root, new THREE.CircleGeometry(0.034, 20), M.lamp, x + s * 0.045, H - 0.007, z, false); d.rotation.x = Math.PI / 2; }
     }
   }
   // black track rail with cylinder heads
   const trackY = H - 0.02;
-  for (const [x0, x1, z0, z1] of [[-2.6, 3.75, -2.2, -2.2], [3.75, 3.75, -2.2, 2.3], [-2.6, 3.75, 2.3, 2.3], [-2.6, -2.6, -2.2, 2.3]]) slab(root, x0 - 0.018, x1 + 0.018, trackY - 0.018, H, z0 - 0.018, z1 + 0.018, M.black, false);
+  for (const [x0, x1, z0, z1] of [[-2.6, 5.15, -2.2, -2.2], [5.15, 5.15, -2.2, 2.3], [-2.6, 5.15, 2.3, 2.3], [-2.6, -2.6, -2.2, 2.3]]) slab(root, x0 - 0.018, x1 + 0.018, trackY - 0.018, H, z0 - 0.018, z1 + 0.018, M.black, false);
   const head = (x, z, tx, ty, tz) => {
     const g = new THREE.Group(); g.position.set(x, trackY - 0.13, z); root.add(g);
     const a = new THREE.Group(); g.add(a); a.lookAt(new THREE.Vector3(tx - x, ty - trackY + 0.13, tz - z));
@@ -284,12 +379,12 @@ export function buildStore(scene, { onProgress, quality = 'high' } = {}) {
 
   // ── north: dark shelves, counters, blinds ────────────
   {
-    const n = north(0), P = 0.96, X = [0.93, 0.93 + P, 0.93 + 2 * P, 0.93 + 3 * P];
+    const n = north(0), P = 0.96, X = [2.04, 2.04 + P, 2.04 + 2 * P, 2.04 + 3 * P];
     // zebra blinds behind the counters, glossy black column where the logo row ends
-    slab(n, 0.38, 0.45, 0, 2.92, 0, 0.06, M.sheen, false);
+    slab(n, 1.48, 1.55, 0, 2.92, 0, 0.06, M.sheen, false);
     const bh = 2.86;
-    for (const [x0, x1] of [[0.47, 2.5], [2.54, EAST]]) plane(n, x1 - x0, bh, new THREE.MeshStandardMaterial({ map: zebraTex(14), roughness: 0.85 }), (x0 + x1) / 2, bh / 2 + 0.04, 0.004);
-    slab(n, 0.45, EAST, 2.84, 2.93, 0, 0.12, M.blackMatte, false); slab(n, 2.5, 2.54, 0, 2.9, 0, 0.02, M.black, false);
+    for (const [x0, x1] of [[1.57, 3.6], [3.64, EAST]]) plane(n, x1 - x0, bh, new THREE.MeshStandardMaterial({ map: zebraTex(14), roughness: 0.85 }), (x0 + x1) / 2, bh / 2 + 0.04, 0.004);
+    slab(n, 1.55, EAST, 2.84, 2.93, 0, 0.12, M.blackMatte, false); slab(n, 3.6, 3.64, 0, 2.9, 0, 0.02, M.black, false);
 
     const CT = LAYOUT.counters;
     const strapG = north(X[0]); counter(strapG, CT.straps, catColor.accessories);
@@ -324,7 +419,7 @@ export function buildStore(scene, { onProgress, quality = 'high' } = {}) {
       // open shapes get a solid, invisible target so aiming at a gap still counts
       target(g, LAYOUT.hrm, 0.22, 0.08, 0.16, 0.12, 1.12, 0.24); target(g, 'quickfit22', CW - 0.06, 0.48, 0.03, 0, 1.31, 0.03);
     }
-    spot(1.4, -2.2, 1.4, 1.05, -3.5, 13, 0.7); spot(3.3, -2.2, 3.3, 1.05, -3.5, 13, 0.7);
+    spot(2.5, -2.2, 2.5, 1.05, -3.5, 13, 0.7); spot(4.4, -2.2, 4.4, 1.05, -3.5, 13, 0.7);
   }
   onProgress?.(0.35);
 
@@ -345,9 +440,12 @@ export function buildStore(scene, { onProgress, quality = 'high' } = {}) {
       g.fillStyle = '#1c3c9c'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#fff'; g.font = '600 34px "Barlow Condensed"'; ['HEIGHT', 'MEASURE'].forEach((s, i) => g.fillText(s, 24, 150 + i * 38));
       g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.moveTo(200, 30); g.lineTo(200, 220); g.moveTo(150, 60); g.lineTo(215, 60); g.stroke();
     }), { lit: true, transparent: false });
-    box(w, 0.34, 0.34, 0.2, navy, -0.85, ys[2] + 0.17, 0.14); box(w, 0.3, 0.24, 0.2, navy, 0.2, ys[2] + 0.12, 0.13);
-    prop(w, D.trailCam(), -0.62, ys[0], 0.15, 0.1); put(w, dark('6-pack analyser'), -0.22, ys[0]); put(w, boxType('striker', { size: [0.2, 0.2, 0.1] }), 0.22, ys[0], 0.13, -0.1);
-    box(w, 0.3, 0.07, 0.2, std('#1c9ad6', 0.5), 0.1, ys[1] + 0.035, 0.14); prop(w, D.thermalScope(), -0.75, ys[1], 0.13, 0.4); put(w, boxType('gpsmap67'), 0.55, ys[1]);
+    // the two shelves you can see into carry products; boxes and props go on top
+    ['edge1050', 'edge850', 'edge550', 'edge130', 'varia', 'inreachmini2', 'messengerplus'].forEach((id, i) => place(w, id, -0.93 + i * 0.3, ys[0], 0.13, { reach: 1.15 }));
+    ['tread2', 'approachr10', 'hrm600', 'hrm200', 'edge1050', 'varia'].forEach((id, i) => place(w, id, -0.9 + i * 0.34, ys[1], 0.13, { reach: 1.15 }));
+    box(w, 0.34, 0.34, 0.2, navy, -0.85, ys[2] + 0.17, 0.14); box(w, 0.3, 0.24, 0.2, navy, -0.4, ys[2] + 0.12, 0.13);
+    prop(w, D.trailCam(), 0.0, ys[2], 0.15, 0.1); put(w, dark('6-pack analyser'), 0.3, ys[2]); put(w, boxType('striker', { size: [0.2, 0.2, 0.1] }), 0.62, ys[2], 0.13, -0.1);
+    prop(w, D.thermalScope(), 0.95, ys[2], 0.13, 0.4);
     spot(-2.6, -1.3, -3.5, 1.1, -2.3, 10, 0.6);
   }
 
@@ -411,49 +509,76 @@ export function buildStore(scene, { onProgress, quality = 'high' } = {}) {
     for (const s of [-1, 1]) { slab(g, cx + s * (hw - 0.01) - 0.01, cx + s * (hw - 0.01) + 0.01, base, top, 0, depth - 0.02, M.black); slab(g, cx + s * (hw - 0.024) - 0.005, cx + s * (hw - 0.024) + 0.005, base, top, 0.01, depth - 0.025, M.inner, false); }
     plane(g, U - 0.04, top - base, back, cx, (top + base) / 2, 0.012);
     slab(g, cx - hw + 0.02, cx + hw - 0.02, base, base + 0.015, 0.01, depth - 0.02, M.oakPale, false);
-    for (const s of [-1, 1]) { // two doors
-      const x0 = s < 0 ? cx - hw : cx + 0.002, x1 = s < 0 ? cx - 0.002 : cx + hw, f = 0.03;
-      for (const [a, b, y0, y1] of [[x0, x0 + f, base, top], [x1 - f, x1, base, top], [x0, x1, top - f, top], [x0, x1, base, base + f]]) slab(g, a, b, y0, y1, depth - 0.012, depth + 0.012, M.black);
-      const gl = plane(g, x1 - x0 - f * 2, top - base - f * 2, M.glass, (x0 + x1) / 2, (top + base) / 2, depth); gl.renderOrder = 3;
-      for (const y of [0.35, 0.85, 1.4, 1.95]) if (y < top) hinge(g, s < 0 ? cx - hw + 0.045 : cx + hw - 0.045, y, depth - 0.012, -s);
+    for (const s of [-1, 1]) { // two doors, each on its own hinge at the outer edge so it can swing open
+      const x0 = s < 0 ? cx - hw : cx + 0.002, x1 = s < 0 ? cx - 0.002 : cx + hw, f = 0.03, hx = s < 0 ? x0 : x1;
+      const door = new THREE.Group(); door.position.set(hx, 0, depth); g.add(door);
+      const leaf = new THREE.Group(); leaf.position.set(-hx, 0, -depth); door.add(leaf); // built in cabinet coordinates
+      for (const [a, b, y0, y1] of [[x0, x0 + f, base, top], [x1 - f, x1, base, top], [x0, x1, top - f, top], [x0, x1, base, base + f]]) slab(leaf, a, b, y0, y1, depth - 0.012, depth + 0.012, M.black);
+      const gl = plane(leaf, x1 - x0 - f * 2, top - base - f * 2, M.glass, (x0 + x1) / 2, (top + base) / 2, depth); gl.renderOrder = 3;
+      for (const y of [0.35, 0.85, 1.4, 1.95]) if (y < top) hinge(leaf, hx + (s < 0 ? 0.045 : -0.045), y, depth - 0.012, -s);
+      // slim steel bar handle by the meeting edge, on two stand-offs
+      const xh = s < 0 ? x1 - 0.04 : x0 + 0.04;
+      slab(leaf, xh - 0.006, xh + 0.006, 0.92, 1.32, depth + 0.032, depth + 0.044, M.steel, false);
+      for (const y of [0.96, 1.28]) slab(leaf, xh - 0.004, xh + 0.004, y - 0.004, y + 0.004, depth + 0.012, depth + 0.032, M.steel, false);
+      mergeByMaterial(door);
+      door.userData.door = { sign: s, open: false };
+      cabDoors.push(door); pickables.push(door);
     }
   }
   const led = (g, x, y0, y1, z) => { slab(g, x - 0.005, x + 0.005, y0, y1, z - 0.004, z + 0.004, M.led, false); };
   const glassShelf = (g, cx, w, y, depth) => { slab(g, cx - w / 2, cx + w / 2, y - 0.008, y, 0.02, depth - 0.05, M.shelfGlass, false); slab(g, cx - w / 2, cx + w / 2, y - 0.008, y, depth - 0.052, depth - 0.048, M.greenEdge, false); };
+  // Stock one cabinet: display units spread over the top three shelves, boxes
+  // filling the bottom shelf and, two deep, the cabinet floor.
+  const BOX = { watch: [0.086, 0.15, 0.07], launch: [0.2, 0.18, 0.12], fish: [0.3, 0.24, 0.14] };
+  const stock = (g, cx, U, depth, Y, def) => {
+    if (!def) return;
+    def.shelves.forEach((row, r) => row.forEach((entry, i) => {
+      const pitch = Math.min(0.27, (U - 0.2) / row.length);
+      place(g, entry, cx + (i - (row.length - 1) / 2) * pitch, Y[r], 0.26, { reach: 1.0 });
+    }));
+    const types = def.boxes.map((id) => [id, boxType(id, BOX[productById.get(id).look.kind] ? { size: BOX[productById.get(id).look.kind] } : {})]);
+    for (const [y, deep] of [[Y[3], 1], [0.105, 2]]) {
+      const row = []; let w = 0;
+      for (let k = 0; w + types[k % types.length][1].w <= U - 0.16; k++) { const ty = types[k % types.length]; row.push(ty); w += ty[1].w + 0.012; }
+      let x = cx - (w - 0.012) / 2;
+      for (const [id, ty] of row) { boxes(g, id, ty, { x0: x, y, z: depth - 0.1, cols: 1, deep }, 1.0); x += ty.w + 0.012; }
+    }
+  };
   {
-    const U = 0.92, depth = 0.46, top = 2.12, Y = [1.69, 1.28, 0.87, 0.48];
-    // the same row twice, facing each other across the shop
-    for (const [g, k] of [[south(-1.49), 1], [north(-1.49), -1]]) {
+    const U = 1.2, depth = 0.5, top = 2.3, Y = [1.84, 1.4, 0.97, 0.54], BH = 0.55; // BH: banner box height
+    // two rows facing each other across the shop
+    for (const [logos, k] of [[LAYOUT.logos.south, 1], [LAYOUT.logos.north, -1]]) {
+    // each row starts in the west corner and runs east
+    const half = (logos.length * U) / 2, xc = -3.33 + half, g = k > 0 ? south(xc) : north(xc);
     // painted recess above; on the south side a dark return on the right
-    slab(g, -1.84, 1.84, 2.15, H, 0, 0.01, M.midGrey, false);
-    if (k > 0) { slab(g, 1.84, 2.31, 0, H, 0, 0.62, M.blackMatte); collide(g, 1.84, 2.31, 0, 0.62); }
-    LAYOUT.logos.forEach((logo, i) => {
-      const cx = (i - 1.5) * U;
+    slab(g, -half, half, top + 0.03, H, 0, 0.01, M.midGrey, false);
+    if (k > 0) { slab(g, half, half + 0.47, 0, H, 0, 0.62, M.blackMatte); collide(g, half, half + 0.47, 0, 0.62); }
+    logos.forEach((logo, i) => {
+      const cx = (i - (logos.length - 1) / 2) * U;
       cabinet(g, cx, U, depth, top, i % 2 ? M.glowWarm : M.glow);
       for (const s of [-1, 1]) led(g, cx + s * (U / 2 - 0.036), 0.12, top - 0.02, depth - 0.06);
       for (const y of Y) glassShelf(g, cx, U - 0.07, y, depth);
-      // lit logo box on top; the four join into one band with a dark seam between
-      const tex = logoTex(logo);
-      slab(g, cx - U / 2, cx + U / 2, top + 0.03, top + 0.29, 0.04, depth, M.white);
-      plane(g, U - 0.012, 0.24, new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.45, roughness: 0.5 }), cx, top + 0.16, depth + 0.001);
-      if (i) slab(g, cx - U / 2 - 0.004, cx - U / 2 + 0.004, top + 0.03, top + 0.29, depth - 0.01, depth + 0.004, M.black, false);
+      stock(g, cx, U, depth, Y, LAYOUT.cabinets[logo]);
+      // lit banner box on top, one per line, joined with a dark seam
+      slab(g, cx - U / 2, cx + U / 2, top + 0.03, top + 0.03 + BH, 0.04, depth, M.white);
+      plane(g, U - 0.012, BH - 0.02, new THREE.MeshBasicMaterial({ color: '#f2f2f2', map: bannerTex(logo, (U - 0.012) / (BH - 0.02)) }), cx, top + 0.03 + BH / 2, depth + 0.001);
+      if (i) slab(g, cx - U / 2 - 0.004, cx - U / 2 + 0.004, top + 0.03, top + 0.03 + BH, depth - 0.01, depth + 0.004, M.black, false);
       const r = collide(g, cx - U / 2, cx + U / 2, 0, depth + 0.02, '#9aa3ad');
       mapLabels.push({ x: (r.minX + r.maxX) / 2, z: k > 0 ? r.minZ - (i % 2 ? 0.22 : 0.58) : r.maxZ + (i % 2 ? 0.22 : 0.58), text: () => logo });
     });
+    spot(xc, k > 0 ? 2.3 : -2.2, xc, 1.2, k * 3.45, 16, 1.15, '#f3efff'); head(xc + 1.3, k > 0 ? 2.3 : -2.2, xc + 1.2, 1.2, k * 3.5);
     }
-    spot(-1.5, 2.3, -1.5, 1.1, 3.45, 14, 1.0, '#f3efff'); head(-0.3, 2.3, -0.4, 1, 3.5);
-    spot(-1.5, -2.2, -1.5, 1.1, -3.45, 14, 1.0, '#f3efff'); head(-0.3, -2.2, -0.4, 1, -3.5);
   }
   onProgress?.(0.75);
 
   // ── south-east: mirror pier, marine cabinet ───────────
   {
-    slab(root, 0.35, 1.5, 0, H, HALF - 0.6, HALF, M.sheen); slab(root, 0.335, 1.515, 0, 0.1, HALF - 0.615, HALF, M.offWhite, false);
-    colliders.push({ minX: 0.35, maxX: 1.5, minZ: HALF - 0.6, maxZ: HALF }); mapRects.push({ minX: 0.35, maxX: 1.5, minZ: HALF - 0.6, maxZ: HALF, color: '#26282d' });
+    slab(root, 2.75, 3.9, 0, H, HALF - 0.6, HALF, M.sheen); slab(root, 2.735, 3.915, 0, 0.1, HALF - 0.615, HALF, M.offWhite, false);
+    colliders.push({ minX: 2.75, maxX: 3.9, minZ: HALF - 0.6, maxZ: HALF }); mapRects.push({ minX: 2.75, maxX: 3.9, minZ: HALF - 0.6, maxZ: HALF, color: '#26282d' });
     const mz = HALF - 0.606;
     if (quality === 'high') {
       const mirror = new Reflector(new THREE.PlaneGeometry(1.02, 1.16), { textureWidth: 384, textureHeight: 438, multisample: 0, color: '#b9bcc0' });
-      mirror.position.set(0.925, 1.36, mz); mirror.rotation.y = Math.PI; mirror.userData.live = true; root.add(mirror);
+      mirror.position.set(3.325, 1.36, mz); mirror.rotation.y = Math.PI; mirror.userData.live = true; root.add(mirror);
       // The mirror draws the shop a second time. While you move it refreshes
       // every frame: skipping frames made every 2nd or 3rd frame heavy, which
       // reads as stutter. Standing still, a few times a second is enough (for
@@ -473,9 +598,9 @@ export function buildStore(scene, { onProgress, quality = 'high' } = {}) {
         for (const o of hid) o.visible = true;
         hid.length = 0;
       };
-    } else slab(root, 0.415, 1.435, 0.78, 1.94, mz, mz + 0.005, std('#9aa1a8', 0.02, 1), false);
+    } else slab(root, 2.815, 3.835, 0.78, 1.94, mz, mz + 0.005, std('#9aa1a8', 0.02, 1), false);
 
-    const g = south(2.14), U = 1.2, depth = 0.44, top = 2.08;
+    const g = south(4.54), U = 1.2, depth = 0.44, top = 2.08;
     cabinet(g, 0, U, depth, top, std('#dfe0ec', 0.9, 0, '#c9ccf5', 0.5)); led(g, -U / 2 + 0.036, 0.12, top - 0.02, depth - 0.06);
     glassShelf(g, 0, U - 0.06, 1.62, depth);
     const fish = boxType(LAYOUT.marine, { size: [0.36, 0.26, 0.16] });
@@ -491,9 +616,9 @@ export function buildStore(scene, { onProgress, quality = 'high' } = {}) {
     box(g, 0.34, 0.86, 0.12, wheel, -0.37, 0.535, 0.1); box(g, 0.46, 0.42, 0.14, big, -0.24, 0.315, 0.235); box(g, 0.24, 0.26, 0.1, tab, -0.34, 0.655, 0.24); box(g, 0.13, 0.16, 0.08, tab, -0.02, 0.605, 0.24);
     prop(g, singleBox(boxType('*', { name: 'Tacx', size: [0.14, 0.17, 0.08], kind: 'camera' })), -0.4, 1.05, 0.12, 0.1); prop(g, D.bottle(), -0.155, 0.525, 0.25);
     collide(g, -U / 2, U / 2, 0, depth + 0.02, catColor.outdoor);
-    mapLabels.push({ x: 2.14, z: HALF - 0.78, text: () => t('map.marine') });
+    mapLabels.push({ x: 4.54, z: HALF - 0.78, text: () => t('map.marine') });
 
-    head(2.0, 2.3, 2.1, 1.0, 3.5);
+    head(4.4, 2.3, 4.5, 1.0, 3.5);
   }
 
   // ── east: cash desk, oak shelving, lit letters ───────
@@ -556,24 +681,29 @@ export function buildStore(scene, { onProgress, quality = 'high' } = {}) {
     prop(g, D.letters('GARMIN', 0.36, 0.05, side, { widen: 1.2, spacing: 0.12 }), 0.75, 2.95, 0.02); prop(g, D.letters('GARMIN', 0.36, 0.002, lit, { widen: 1.2, spacing: 0.12 }), 0.75, 2.95, 0.071);
     const halo = plane(g, 3.4, 1.1, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, map: canvasTex(256, 96, (c2, w, h) => { c2.filter = 'blur(13px)'; c2.fillStyle = 'rgba(104,84,255,.62)'; c2.fillRect(34, 32, w - 68, h - 64); }) }), 0.75, 2.95, 0.012); halo.userData.live = true;
     const glow = new THREE.PointLight('#8478ff', 2.6, 4.2, 1.5); glow.position.set(3.0 + EX, 2.5, -1.2 + EZ); scene.add(glow);
-    spot(3.75, -0.6 + EZ, 1.4 + EX, 1.05, -1.2 + EZ, 9, 0.8); head(3.75, 2.3, 4.5, 1.6, 2.6); head(1.7, -2.2, 2.0, 1, -1.0);
+    spot(5.15, -0.6 + EZ, 1.4 + EX, 1.05, -1.2 + EZ, 9, 0.8); head(5.15, 2.3, 5.9, 1.6, 2.6); head(3.1, -2.2, 3.4, 1, -1.0);
   }
 
   // ── Christmas tree and clinic scale in the corner ────
   {
-    prop(root, D.tree(2.15, 0.62), 3.45, 0, 2.85, 0.6); colliders.push({ minX: 2.98, maxX: 3.93, minZ: 2.38, maxZ: 3.33 });
-    mapRects.push({ minX: 3.03, maxX: 3.88, minZ: 2.43, maxZ: 3.28, color: '#2f6b3a' });
-    prop(root, D.physicianScale(), EAST - 0.3, 0, 3.4, -Math.PI / 2); colliders.push({ minX: EAST - 0.55, maxX: EAST, minZ: 3.18, maxZ: 3.62 });
+    prop(root, D.tree(2.15, 0.62), 5.62, 0, 3.3, 0.6); colliders.push({ minX: 5.15, maxX: EAST, minZ: 2.83, maxZ: 3.77 });
+    mapRects.push({ minX: 5.2, maxX: 5.95, minZ: 2.88, maxZ: 3.72, color: '#2f6b3a' });
+    prop(root, D.physicianScale(), EAST - 0.3, 0, -3.55, -Math.PI / 2); colliders.push({ minX: EAST - 0.55, maxX: EAST, minZ: -3.8, maxZ: -3.33 });
   }
   onProgress?.(0.85);
 
   // ── light ────────────────────────────────────────────
   scene.add(new THREE.HemisphereLight('#f4f3ff', '#a59c8c', 0.85));
   const key = new THREE.DirectionalLight('#fff8ee', 0.75);
-  key.position.set(0.8, 6, 1.2); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
-  Object.assign(key.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 2.6, far: 9 });
-  key.shadow.bias = -0.0003; key.shadow.normalBias = 0.015;
+  // aimed at the middle of the room so the shadow map fits it snugly
+  const mid = (EAST - HALF) / 2;
+  key.position.set(mid + 0.8, 6, 1.2); key.target.position.set(mid, 0, 0); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+  Object.assign(key.shadow.camera, { left: -5.4, right: 5.4, top: 5.4, bottom: -5.4, near: 2.6, far: 10 });
+  key.shadow.bias = -0.0003; key.shadow.normalBias = 0.02;
   scene.add(key, key.target);
+
+  finishTags();
+  const boxMat = packBoxes(root);
 
   // Products never leave their stands (a copy flies to the cart), so a stand-in
   // of each is baked into the shop below; the original stays, hidden, for
@@ -586,6 +716,7 @@ export function buildStore(scene, { onProgress, quality = 'high' } = {}) {
   const keep = new Set(pickables);
   root.updateMatrixWorld(true);
   mergeByMaterial(root, (o) => keep.has(o) || o.userData.live || (o.isMesh && o.material.transparent));
+  unCullPhotos(root);
   // Stacks of the same box, wherever they stand, become one instanced draw.
   const stacks = new Map();
   root.traverse((o) => { if (o.isInstancedMesh) { const k = o.geometry.uuid + o.material.uuid + (o.userData.pid || ''); if (!stacks.has(k)) stacks.set(k, []); stacks.get(k).push(o); } });
@@ -602,6 +733,19 @@ export function buildStore(scene, { onProgress, quality = 'high' } = {}) {
     if (list[0].userData.pid) { all.userData.pid = list[0].userData.pid; pickables.push(all); }
     root.add(all);
   }
+  // Every box is now drawn by one baked mesh; the instanced stacks stay,
+  // hidden, for aiming at (a hidden mesh still answers the aiming ray).
+  if (boxMat) {
+    const geos = [], inv = root.matrixWorld.clone().invert();
+    root.updateMatrixWorld(true);
+    root.traverse((o) => {
+      if (!o.isInstancedMesh || o.material !== boxMat) return;
+      const base = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry;
+      for (let k = 0; k < o.count; k++) { o.getMatrixAt(k, m); geos.push(base.clone().applyMatrix4(m.premultiply(o.matrixWorld).premultiply(inv))); }
+      o.visible = false;
+    });
+    if (geos.length) { const all = new THREE.Mesh(mergeGeometries(geos), boxMat); all.castShadow = all.receiveShadow = true; root.add(all); }
+  }
 
-  return { root, colliders, pickables, slots, spinners: [], door: leaf, mapRects, mapLabels, relabel: () => relabelers.forEach((fn) => fn()) };
+  return { root, colliders, pickables, slots, spinners: [], door: leaf, cabDoors, mapRects, mapLabels, relabel: () => relabelers.forEach((fn) => fn()) };
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildProduct } from './models.js';
+import { hasPhoto, photoThumb } from './photos.js';
 
 // A small studio renderer: makes catalog thumbnails at start-up, then
 // drives the spinning model in the product detail panel.
@@ -48,6 +49,7 @@ export class Preview {
     const todo = products.map((p, i) => [p, i]);
     const one = () => {
       const [p, i] = todo.shift();
+      if (hasPhoto(p)) { photoThumb(p).then((u) => u && onEach(p.id, u)); if (!todo.length) { this.holder.clear(); this.finish = null; } return; }
       this.r.setPixelRatio(1); this.r.setSize(size, size, false); this.cam.aspect = 1;
       const obj = buildProduct(p, i);
       obj.rotation.y = -0.35;
@@ -69,9 +71,10 @@ export class Preview {
   show(p) {
     this.finish?.();
     const obj = buildProduct(p, 7, { hires: true });
-    this.frame(obj, 0.25);
+    this.still = !!obj.userData.photo; // a photo is shown flat and still
+    this.frame(obj, this.still ? 0 : 0.25);
     this.obj = obj;
-    this.spin = -0.4;
+    this.spin = this.still ? 0 : -0.4;
     if (!this.running) { this.running = true; this.last = performance.now(); requestAnimationFrame(this.loop); }
   }
   stop() { this.running = false; }
@@ -84,7 +87,8 @@ export class Preview {
       this.r.setPixelRatio(this.dpr()); this.r.setSize(w, h, false);
       this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
     }
-    if (!this.drag) this.spin += dt * 0.5;
+    if (this.still) this.spin = 0;
+    else if (!this.drag) this.spin += dt * 0.5;
     this.holder.rotation.y = this.spin;
     this.r.render(this.scene, this.cam);
     requestAnimationFrame(this.loop);

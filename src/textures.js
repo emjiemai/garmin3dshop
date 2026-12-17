@@ -142,17 +142,50 @@ export function dataScreenTex(accent = '#2fbf71') {
   });
 }
 
+// Topo map as on the GPSMAP screens in Garmin's photos: green terrain with
+// brown contours, a lake and stream, a magenta track, a white title bar on top
+// and a data strip. Drawn once and shared by every handheld.
+let handheldTex;
 export function handheldScreenTex() {
-  return canvasTex(256, 256, (g, w, h) => {
-    g.fillStyle = '#f2efe4'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#b9a98a'; g.lineWidth = 2;
-    for (let i = 0; i < 12; i++) { g.beginPath(); g.ellipse(130, 140, 20 + i * 14, 14 + i * 10, 0.4, 0, 7); g.stroke(); }
-    g.strokeStyle = '#2a7de1'; g.lineWidth = 6;
-    g.beginPath(); g.moveTo(10, 200); g.bezierCurveTo(70, 160, 90, 90, 220, 40); g.stroke();
-    g.fillStyle = '#d4247a'; g.beginPath(); g.moveTo(128, 120); g.lineTo(116, 150); g.lineTo(140, 150); g.fill();
-    g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(0, 0, w, 36);
-    g.fillStyle = '#fff'; g.font = `600 24px ${FONT}`; g.fillText('2 431 m   N 41.31°', 10, 26);
-  });
+  return (handheldTex ??= canvasTex(256, 400, (g, w, h) => {
+    g.fillStyle = '#cfe3b4'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#b5d496'; for (const [x, y, rx, ry] of [[60, 160, 70, 40], [190, 260, 80, 50], [120, 330, 60, 30]]) { g.beginPath(); g.ellipse(x, y, rx, ry, 0.5, 0, 7); g.fill(); }
+    g.strokeStyle = 'rgba(140,100,60,.55)'; g.lineWidth = 1.5;
+    for (let k = 0; k < 16; k++) { g.beginPath(); for (let x = -10; x <= w + 10; x += 8) g.lineTo(x, 70 + k * 20 + Math.sin(x / 34 + k * 0.6) * 12 + Math.sin(x / 13 + k) * 3); g.stroke(); }
+    g.fillStyle = '#8fc3ea'; g.beginPath(); g.ellipse(70, 300, 30, 18, -0.3, 0, 7); g.fill();
+    g.strokeStyle = '#5aa6e0'; g.lineWidth = 3; g.beginPath(); g.moveTo(70, 300); g.bezierCurveTo(110, 260, 90, 200, 150, 150); g.stroke();
+    g.strokeStyle = '#b3227a'; g.lineWidth = 5; g.setLineDash([10, 5]); g.beginPath(); g.moveTo(30, 380); g.bezierCurveTo(80, 300, 160, 290, 140, 210); g.bezierCurveTo(125, 150, 200, 120, 230, 70); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#1d1f22'; g.beginPath(); g.moveTo(140, 196); g.lineTo(130, 222); g.lineTo(140, 216); g.lineTo(150, 222); g.closePath(); g.fill();
+    g.fillStyle = '#f7f7f5'; g.fillRect(0, 0, w, 54); g.fillStyle = '#2b2d31'; g.font = `600 26px ${FONT}`; g.fillText('Camp Muir', 12, 36);
+    g.fillStyle = '#5c6068'; g.font = `500 18px ${FONT}`; g.fillText('2.1 km', w - 70, 36);
+    g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(0, h - 44, w, 44); g.fillStyle = '#2b2d31'; g.font = `600 20px ${FONT}`; g.fillText('2 431 m     N 41.31°', 12, h - 16);
+  }));
+}
+
+// STRIKER Vivid split screen as in Garmin's photo: ClearVü and SideVü sonar
+// on top, the Quickdraw chart and the classic sonar below, depth in the middle.
+let strikerTex;
+export function strikerScreenTex() {
+  return (strikerTex ??= canvasTex(512, 292, (g, w, h) => {
+    const hw = w / 2, hh = h / 2;
+    let gr = g.createLinearGradient(0, 0, hw, 0); gr.addColorStop(0, '#5a1d6e'); gr.addColorStop(0.6, '#b0306a'); gr.addColorStop(1, '#2a0a30');
+    g.fillStyle = gr; g.fillRect(0, 0, hw, hh);
+    for (let y = 0; y < hh; y += 3) { g.fillStyle = `rgba(255,${150 + (y % 60)},40,${0.15 + 0.5 * Math.abs(Math.sin(y / 9))})`; g.fillRect(hw * 0.62 + Math.sin(y / 7) * 8, y, hw * 0.3, 3); }
+    g.fillStyle = '#1a0612'; g.fillRect(hw, 0, hw, hh);
+    for (let n = 0; n < 900; n++) { const x = hw + hw * 0.5 + (Math.random() - 0.3) * hw * 0.9, y = Math.random() * hh; g.fillStyle = `hsl(${15 + Math.random() * 30},95%,${35 + Math.random() * 30}%)`; g.fillRect(x, y, 3, 3); }
+    g.fillStyle = '#ffffff'; g.fillRect(hw + 2, 0, 2, hh);
+    g.fillStyle = '#f0e36a'; g.fillRect(0, hh, hw, hh); g.fillStyle = '#f7f7f2';
+    g.beginPath(); g.moveTo(hw * 0.35, hh); g.bezierCurveTo(hw * 0.6, hh + 40, hw * 0.4, h - 40, hw, h - 20); g.lineTo(hw, hh); g.fill();
+    g.strokeStyle = 'rgba(60,60,60,.6)'; g.lineWidth = 1.5; for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo(hw * 0.4 + i * 14, hh); g.bezierCurveTo(hw * 0.62 + i * 10, hh + 40, hw * 0.45 + i * 12, h - 40, hw, h - 30 + i * 6); g.stroke(); }
+    g.fillStyle = '#2fbf71'; g.beginPath(); g.arc(hw * 0.25, hh + 40, 12, 0, 7); g.fill();
+    gr = g.createLinearGradient(0, hh, 0, h); gr.addColorStop(0, '#0a2f6e'); gr.addColorStop(1, '#0b4fa0');
+    g.fillStyle = gr; g.fillRect(hw, hh, hw, hh);
+    g.strokeStyle = '#ffd23a'; g.lineWidth = 5; g.beginPath(); for (let x = 0; x <= hw; x += 6) g.lineTo(hw + x, h - 30 + Math.sin(x / 26) * 7); g.stroke();
+    g.fillStyle = '#d9542a'; for (let x = hw + 6; x < w; x += 4) g.fillRect(x, h - 26 + Math.sin((x - hw) / 26) * 7, 4, 26);
+    g.strokeStyle = '#ff7a3a'; g.lineWidth = 3; for (const [x, y] of [[0.3, 0.45], [0.55, 0.62], [0.72, 0.4]]) { g.beginPath(); g.arc(hw + hw * x, hh + hh * y, 8, Math.PI, 0); g.stroke(); }
+    g.fillStyle = '#ffffff'; g.fillRect(0, hh - 1, w, 2);
+    g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(hw - 6, hh + 4, 96, 50); g.fillStyle = '#fff'; g.font = `700 34px ${FONT}`; g.fillText('36.0', hw, hh + 38); g.font = `600 14px ${FONT}`; g.fillText('ft  57.8°F', hw + 2, hh + 52);
+  }));
 }
 
 export function monoScreenTex(colour) {
@@ -195,8 +228,23 @@ export function posterTex(p, catColor, tagline) {
   });
 }
 
-export function priceTagTex(p, name, priceStr, oldStr, unit) {
-  return canvasTex(512, 288, (g, w, h) => {
+// Every price tag in the shop is one cell of a shared picture: one texture,
+// one draw call. A tag is drawn at 512 × 288 and scaled into its cell.
+export const TAG = { w: 320, h: 180, cols: 6 };
+export function priceTagAtlas(count) {
+  const c = document.createElement('canvas');
+  c.width = TAG.w * TAG.cols; c.height = TAG.h * Math.max(1, Math.ceil(count / TAG.cols));
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = maxAniso;
+  return tex;
+}
+export function drawPriceTag(tex, i, p, name, priceStr, oldStr, unit) {
+  const g = tex.image.getContext('2d'), x = (i % TAG.cols) * TAG.w, y = Math.floor(i / TAG.cols) * TAG.h;
+  g.save(); g.clearRect(x, y, TAG.w, TAG.h); g.translate(x, y); g.scale(TAG.w / 512, TAG.h / 288);
+  priceTag(g, 512, 288, p, name, priceStr, oldStr, unit);
+  g.restore(); tex.needsUpdate = true;
+}
+function priceTag(g, w, h, p, name, priceStr, oldStr, unit) {
     const sale = !!p.old;
     g.fillStyle = '#fff'; rr(g, 0, 0, w, h, 18); g.fill();
     if (sale) {
@@ -217,7 +265,6 @@ export function priceTagTex(p, name, priceStr, oldStr, unit) {
     const pw = g.measureText(priceStr).width;
     g.font = `500 34px ${FONT}`; g.fillStyle = '#5d6672';
     g.fillText(unit, 36 + pw, h - 38);
-  });
 }
 
 export function floorTex() {

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { smartBike, fishfinder } from './decor.js';
-import { watchFaceTex, fenixFaceTex, minuteRingTex, mapScreenTex, dataScreenTex, handheldScreenTex, monoScreenTex, canvasTex, FONT } from './textures.js';
+import { smartBike } from './decor.js';
+import { hasPhoto, photoProduct, photoCard } from './photos.js';
+import { watchFaceTex, fenixFaceTex, minuteRingTex, mapScreenTex, dataScreenTex, handheldScreenTex, strikerScreenTex, monoScreenTex, canvasTex, FONT } from './textures.js';
 
 // Every model is built facing +z with its base resting on y = 0, so the
 // store can drop it on any stand and rotate it toward the aisle.
@@ -63,87 +64,132 @@ function cuff(radius, width) {
 }
 
 // White puck stand with a security clip, as on the shop counters.
-function puck(r = 0.0235, h = 0.026) {
+function puck(r = 0.0235, h = 0.026, clip = true) {
   const g = new THREE.Group();
   const base = cyl(r, r * 1.04, h, STAND(), 36); base.position.y = h / 2; g.add(base);
   const seam = cyl(r * 1.045, r * 1.045, 0.0008, std('#b9bcc0', 0.6), 36); seam.position.y = h * 0.62; g.add(seam);
-  const clip = box(0.04, 0.005, 0.007, 0.002, STAND()); clip.position.set(0, 0.083, 0.012); g.add(clip);
+  if (clip) { const c = box(0.04, 0.005, 0.007, 0.002, STAND()); c.position.set(0, 0.083, 0.012); g.add(c); }
   return g;
+}
+
+// What each line really carries: how many buttons and where (Forerunner, fēnix
+// and co. have three on the left and two on the right; Venu and vívoactive two
+// on the right; Lily none), and whether the case is polymer or metal.
+function watchSpec(id) {
+  const five = /^(fr|fenix|enduro|epix|tactix|instinct)|^approachs70/.test(id);
+  const deg = id === 'lily2' ? [] : id === 'vivomove' ? [0] : id === 'approachs12' ? [30, -30, 150, 210] : five ? [30, -30, 150, 180, 210] : [35, -35];
+  return { buttons: deg.map((d) => (d * Math.PI) / 180), polymer: /^(fr|instinct)|^approachs1|^approachs44|^venusq2|^va6/.test(id) };
+}
+
+// A turned case: sensor dome on the back, side bulging to full width at the
+// middle, chamfer up to the bezel seat. Built round the z axis (face toward +z).
+function lathe(pts, mat, n = 64) {
+  const geo = new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg(n, 24));
+  geo.rotateX(Math.PI / 2);
+  return new THREE.Mesh(geo, mat);
+}
+function roundedRect(w, h, rad) {
+  const s = new THREE.Shape(), x = -w / 2, y = -h / 2;
+  s.moveTo(x + rad, y); s.lineTo(x + w - rad, y); s.quadraticCurveTo(x + w, y, x + w, y + rad); s.lineTo(x + w, y + h - rad); s.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  s.lineTo(x + rad, y + h); s.quadraticCurveTo(x, y + h, x, y + h - rad); s.lineTo(x, y + rad); s.quadraticCurveTo(x, y, x + rad, y);
+  return s;
+}
+
+// The strap as it sits on a shop display: flat under the case, round the
+// corners of a white wrist block and closed at the back by its buckle.
+function displayStrap(halfY, halfZ, thick, width, mat) {
+  const outer = roundedRect(halfY * 2 + thick * 2, halfZ * 2 + thick * 2, 0.011 + thick);
+  outer.holes.push(roundedRect(halfY * 2, halfZ * 2, 0.011));
+  const geo = new THREE.ExtrudeGeometry(outer, { depth: width, bevelEnabled: false, curveSegments: seg(10, 4) });
+  geo.translate(0, 0, -width / 2); geo.rotateY(Math.PI / 2); geo.rotateX(Math.PI / 2); // loop now runs in the y–z plane
+  return new THREE.Mesh(geo, mat);
 }
 
 function buildWatch(p, seed) {
   const L = p.look;
   if (L.model === 'fenix8') return buildFenix8(p, seed);
-  const r = L.size / 2000;
-  const caseT = 0.0135;
-  const Rb = 0.027, bt = 0.0032, bw = r * 0.95;
-  const wrist = new THREE.Group();
-
-  wrist.add(bandArc(Rb, bt, bw, rubber(L.strap)));
-  const head = new THREE.Group();
-  head.position.z = Rb + bt + caseT / 2 - 0.001;
-  wrist.add(head);
-
+  const spec = watchSpec(p.id);
+  const r = L.size / 2000, T = 0.0125; // case radius, case thickness
+  const bw = Math.min(0.022, r * 0.92), bt = 0.0026; // strap width and thickness
+  const caseMat = spec.polymer ? plastic(L.case) : metal(L.case), bezelMat = metal(L.bezel);
   const tex = watchFaceTex(L, seed, faceRes);
   const glow = L.face === 'mip' ? 0.55 : L.face === 'classic' ? 0.8 : 1.0;
 
-  if (L.shape === 'rugged') {
-    const c = box(r * 2.1, r * 2.1, caseT * 1.25, r * 0.42, plastic(L.case), 4);
+  // display block and strap: the case sits on the flat top run of the strap
+  const halfY = r + 0.003, halfZ = 0.019;
+  const wrist = new THREE.Group();
+  const blockMat = STAND();
+  const block = new THREE.Mesh(new THREE.ExtrudeGeometry(roundedRect(halfY * 2, halfZ * 2, 0.011), { depth: bw * 1.5, bevelEnabled: true, bevelThickness: 0.0015, bevelSize: 0.0015, bevelSegments: 1, curveSegments: seg(10, 4) }), blockMat);
+  block.geometry.translate(0, 0, -bw * 0.75); block.geometry.rotateY(Math.PI / 2); block.geometry.rotateX(Math.PI / 2);
+  wrist.add(block);
+  const strapMat = rubber(L.strap);
+  wrist.add(displayStrap(halfY, halfZ, bt, bw, strapMat));
+  // buckle and keeper at the back
+  const buckleMat = metal(/^#[0-3]/.test(L.strap) ? '#3a3d42' : '#b4b8bd');
+  const buckle = box(bw + 0.004, 0.0016, 0.012, 0.0006, buckleMat); buckle.position.set(0, -0.004, -(halfZ + bt + 0.0006)); buckle.rotation.x = Math.PI / 2; wrist.add(buckle);
+  const keeper = box(bw + 0.003, 0.004, bt * 2.4, 0.0012, strapMat); keeper.position.set(0, 0.006, -(halfZ + bt * 0.9)); wrist.add(keeper);
+
+  const head = new THREE.Group();
+  head.position.z = halfZ + bt + T / 2 + 0.0012;
+  wrist.add(head);
+
+  if (L.shape === 'square') {
+    const w = r * 1.72, h = r * 2.02;
+    const c = new THREE.Mesh(new THREE.ExtrudeGeometry(roundedRect(w, h, w * 0.26), { depth: T * 0.8, bevelEnabled: true, bevelThickness: T * 0.1, bevelSize: 0.0012, bevelSegments: seg(3, 2), curveSegments: seg(12, 6) }), caseMat);
+    c.geometry.translate(0, 0, -T * 0.4); head.add(c);
+    const glass = new THREE.Mesh(new THREE.ShapeGeometry(roundedRect(w * 0.95, h * 0.95, w * 0.23), seg(12, 6)), std('#08090b', 0.08, 0.4));
+    glass.position.z = T / 2 + 0.0004; head.add(glass);
+    const scr = new THREE.Mesh(new THREE.ShapeGeometry(roundedRect(w * 0.84, h * 0.84, w * 0.18), seg(12, 6)), screenMat(tex, glow));
+    const uv = scr.geometry.attributes.uv, pos = scr.geometry.attributes.position;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, pos.getX(k) / (w * 0.84) + 0.5, pos.getY(k) / (h * 0.84) + 0.5);
+    scr.position.z = T / 2 + 0.0006; head.add(scr);
+    for (const y of [0.3, -0.3]) { const b = box(0.0028, 0.0055, 0.003, 0.0011, metal('#9a9ea4')); b.position.set(w / 2 + 0.0006, y * h, -T * 0.05); head.add(b); }
+    // lugs: the case simply runs out to the strap at top and bottom
+    for (const s of [-1, 1]) { const lug = box(bw + 0.003, 0.006, T * 0.62, 0.0018, caseMat); lug.position.set(0, s * (h / 2 + 0.0012), -T * 0.2); head.add(lug); }
+  } else if (L.shape === 'rugged') {
+    const c = box(r * 2.1, r * 2.1, T * 1.25, r * 0.42, spec.polymer ? plastic(L.case) : caseMat, 4);
     head.add(c);
     const scr = new THREE.Mesh(new THREE.CircleGeometry(r * 0.74, seg(48, 20)), screenMat(tex, glow));
-    scr.position.set(-r * 0.08, -r * 0.08, caseT * 0.64);
-    head.add(scr);
+    scr.position.set(-r * 0.08, -r * 0.08, T * 0.64); head.add(scr);
     const sub = new THREE.Mesh(new THREE.CircleGeometry(r * 0.27, seg(32, 12)), screenMat(watchFaceTex({ ...L, face: 'mip' }, seed + 3, faceRes / 2), 0.7));
-    sub.position.set(r * 0.62, r * 0.62, caseT * 0.645);
-    head.add(sub);
+    sub.position.set(r * 0.62, r * 0.62, T * 0.645); head.add(sub);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 0.27, 0.0012, seg(8, 4), seg(32, 12)), metal('#888c92'));
-    ring.position.copy(sub.position);
-    head.add(ring);
-  } else if (L.shape === 'square') {
-    const w = r * 1.75, h = r * 2.05;
-    head.add(box(w, h, caseT, r * 0.32, metal(L.case), 4));
-    const scr = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.86, h * 0.86), screenMat(tex, glow));
-    scr.position.z = caseT / 2 + 0.0002;
-    head.add(scr);
+    ring.position.copy(sub.position); head.add(ring);
+    for (const s of [-1, 1]) { const lug = box(bw + 0.004, 0.007, T * 0.8, 0.002, plastic(L.case)); lug.position.set(0, s * (r * 1.05 + 0.002), -T * 0.15); head.add(lug); }
+    for (const a2 of spec.buttons) { const b = box(0.0055, 0.0032, 0.004, 0.0012, plastic(L.bezel)); b.position.set(Math.cos(a2) * (r * 1.05 + 0.0008), Math.sin(a2) * r * 0.75, 0); b.rotation.z = a2 - Math.PI / 2; head.add(b); }
   } else {
-    const c = cyl(r, r * 0.95, caseT, metal(L.case), 48);
-    c.rotation.x = Math.PI / 2;
-    head.add(c);
-    const bezel = new THREE.Mesh(new THREE.TorusGeometry(r * 0.94, L.rugged ? 0.0028 : 0.0018, seg(12, 4), seg(56, 20)), metal(L.bezel));
-    bezel.position.z = caseT / 2;
-    head.add(bezel);
-    const scr = new THREE.Mesh(new THREE.CircleGeometry(r * 0.88, seg(56, 20)), screenMat(tex, glow));
-    scr.position.z = caseT / 2 + 0.0004;
-    head.add(scr);
-    if (L.rugged) {
-      for (let i = 0; i < 4; i++) {
-        const a = Math.PI / 4 + (i * Math.PI) / 2;
-        const sc = cyl(0.0012, 0.0012, 0.001, metal('#d7dade'), 10);
-        sc.rotation.x = Math.PI / 2;
-        sc.position.set(Math.cos(a) * r * 0.94, Math.sin(a) * r * 0.94, caseT / 2 + 0.0022);
-        head.add(sc);
-      }
+    // turned case, raised bezel ring, screen set down inside it
+    head.add(lathe([[0.0001, -T / 2 - 0.0016], [r * 0.4, -T / 2 - 0.0015], [r * 0.48, -T / 2 - 0.0004], [r * 0.8, -T / 2], [r * 0.95, -T / 2 + 0.0014], [r, -T * 0.1], [r, T * 0.12], [r * 0.975, T / 2 - 0.0012], [r * 0.95, T / 2]], caseMat));
+    const ri = r * 0.865, bh = L.rugged ? 0.0024 : 0.0014;
+    head.add(lathe([[r * 0.955, T / 2 - 0.0003], [r * 0.958, T / 2 + bh * 0.7], [r * 0.93, T / 2 + bh], [ri + 0.0006, T / 2 + bh * 0.9], [ri, T / 2 + 0.0002]], bezelMat));
+    const scr = new THREE.Mesh(new THREE.CircleGeometry(ri, seg(56, 20)), screenMat(tex, glow));
+    scr.position.z = T / 2 + 0.0002; head.add(scr);
+    if (L.rugged) for (let k = 0; k < 4; k++) { // the exposed screws of the rugged bezels
+      const a2 = Math.PI / 4 + (k * Math.PI) / 2, sc = cyl(0.0011, 0.0011, 0.0008, metal('#d7dade'), 10);
+      sc.rotation.x = Math.PI / 2; sc.position.set(Math.cos(a2) * r * 0.91, Math.sin(a2) * r * 0.91, T / 2 + bh + 0.0001); head.add(sc);
     }
-  }
-  // side buttons
-  const btnAngles = L.shape === 'square' ? [0.35, -0.35] : [0.52, 0, -0.52, Math.PI - 0.52, Math.PI + 0.52];
-  for (const a of btnAngles) {
-    const b = cyl(0.0019, 0.0019, 0.004, metal('#9a9ea4'), 12);
-    const rr = (L.shape === 'square' ? r * 0.88 : L.shape === 'rugged' ? r * 1.05 : r) + 0.0016;
-    b.position.set(Math.cos(a) * rr, Math.sin(a) * rr * (L.shape === 'square' ? 1.15 : 1), 0);
-    b.rotation.z = a - Math.PI / 2;
-    head.add(b);
+    // lugs: one solid block per end, tucked toward the back, angled down to the strap
+    for (const s of [-1, 1]) {
+      const lug = box(bw + 0.004, 0.0075, T * 0.6, 0.0022, caseMat);
+      lug.position.set(0, s * (r * 0.93 + 0.0028), -T * 0.18); lug.rotation.x = s * 0.18; head.add(lug);
+    }
+    // short, nearly flush pushers where the real watch has them
+    const btnMat = spec.polymer ? plastic('#3a3d42') : metal('#9a9ea4');
+    for (const a2 of spec.buttons) {
+      const b = box(0.0052, 0.0026, 0.0032, 0.0011, btnMat);
+      b.position.set(Math.cos(a2) * (r + 0.0004), Math.sin(a2) * (r + 0.0004), -T * 0.02); b.rotation.z = a2 - Math.PI / 2; head.add(b);
+    }
   }
 
   const S = 1.5;
   const g = new THREE.Group();
   const tilt = new THREE.Group();
   tilt.add(wrist);
-  tilt.add(cuff(Rb, bw));
   wrist.rotation.x = -0.42; // face tilts up toward the shopper
-  tilt.position.y = Rb + 0.026;
+  tilt.position.y = halfZ + 0.03;
+  const neck = box(0.014, 0.03, 0.014, 0.004, STAND()); neck.position.y = -0.016; tilt.add(neck);
   g.add(tilt);
-  g.add(puck());
+  g.add(puck(undefined, undefined, false)); // the strap block holds the watch: no clip
   g.scale.setScalar(S);
   return g;
 }
@@ -353,10 +399,53 @@ function buildTablet() {
   return onStand(dev, h, 0.28, 1.15);
 }
 
+// Small printed words (GARMIN, GPSMAP …): cut out rather than see-through, so
+// they bake into the shop's merged meshes like any other surface.
+const labelMats = new Map();
+const labelMat = (s) => { if (!labelMats.has(s)) labelMats.set(s, new THREE.MeshBasicMaterial({ map: textTex(s), alphaTest: 0.4 })); return labelMats.get(s); };
+const label = (s, w, h, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), labelMat(s)); m.position.set(x, y, z); return m; };
+
+// GPSMAP 67 / 67i, from Garmin's photos: black rubber body with grip ridges
+// down the sides and an olive back cover, a wide rounded antenna block on the
+// top left, the 3" screen in a gloss black face, and a keypad of six buttons
+// round a rocker. The 67i adds a red ring round the rocker and the red SOS cap
+// on the right side. L.trim is the back cover on the 67, the red on the 67i.
+let hhScreen;
+const handheldScreen = () => (hhScreen ??= screenMat(handheldScreenTex(), 0.9)); // one material for every handheld
+function buildGpsmap(p) {
+  const L = p.look, inreach = p.id === 'gpsmap67i';
+  const w = 0.062, h = 0.132, d = 0.033;
+  const bodyMat = rubber(L.body), keyMat = rubber('#2e3034'), accent = inreach ? rubber(L.trim) : keyMat;
+  const dev = new THREE.Group();
+  dev.add(box(w, h, d, 0.011, bodyMat, 4));
+  // gloss face with the screen and its two words
+  const face = box(w * 0.88, h * 0.56, 0.002, 0.006, std('#0c0d0f', 0.18, 0.2)); face.position.set(0, h * 0.2, d / 2); dev.add(face);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.68, h * 0.43), handheldScreen());
+  scr.position.set(0, h * 0.2, d / 2 + 0.0012); dev.add(scr);
+  dev.add(label('GPSMAP', w * 0.2, w * 0.04, 0, h * 0.2 + h * 0.235, d / 2 + 0.0012));
+  dev.add(label('GARMIN', w * 0.3, w * 0.055, 0, h * 0.2 - h * 0.245, d / 2 + 0.0012));
+  // keypad: rocker in the middle, three buttons each side
+  const ky = -h * 0.24;
+  const ring = cyl(0.0108, 0.0108, 0.003, accent, 28); ring.rotation.x = Math.PI / 2; ring.position.set(0, ky, d / 2 + 0.0008); dev.add(ring);
+  const rock = cyl(0.0082, 0.0082, 0.0036, keyMat, 28); rock.rotation.x = Math.PI / 2; rock.position.set(0, ky, d / 2 + 0.0012); dev.add(rock);
+  const mid = cyl(0.0032, 0.0032, 0.004, rubber('#1a1b1e'), 16); mid.rotation.x = Math.PI / 2; mid.position.set(0, ky, d / 2 + 0.0016); dev.add(mid);
+  for (const sx of [-1, 1]) for (const [dy, ww] of [[0.014, 0.0115], [0.0, 0.0115], [-0.016, 0.014]]) {
+    const k = box(ww, 0.0062, 0.003, 0.0022, keyMat); k.position.set(sx * 0.0205, ky + dy, d / 2 + 0.0006); k.rotation.z = sx * (dy < 0 ? -0.18 : 0.08); dev.add(k);
+  }
+  // grip ridges down both sides of the lower half
+  for (const sx of [-1, 1]) for (let k = 0; k < 7; k++) { const r = box(0.0024, 0.0028, d * 0.62, 0.001, bodyMat); r.position.set(sx * (w / 2 + 0.0004), -h * 0.42 + k * 0.0105, 0); dev.add(r); }
+  // back cover (olive on the 67), antenna block, SOS cap on the 67i
+  const back = box(w * 0.78, h * 0.72, 0.004, 0.006, inreach ? bodyMat : rubber(L.trim)); back.position.set(0, -h * 0.06, -d / 2 - 0.0012); dev.add(back);
+  const ant = box(0.026, 0.036, 0.024, 0.0095, bodyMat, 4); ant.position.set(-w / 2 + 0.0165, h / 2 + 0.012, -0.0025); dev.add(ant);
+  if (inreach) { const sos = box(0.0042, 0.013, 0.012, 0.0018, accent); sos.position.set(w / 2 + 0.0012, h * 0.22, 0); dev.add(sos); }
+  const group = onPuck(dev, h, 0.24, 1.12);
+  return group;
+}
+
 function buildHandheld(p) {
   const L = p.look;
-  const gps = L.variant === 'gpsmap';
-  const w = gps ? 0.065 : 0.054, h = gps ? 0.165 : 0.103, d = gps ? 0.035 : 0.033;
+  if (L.variant === 'gpsmap') return buildGpsmap(p);
+  const w = 0.054, h = 0.103, d = 0.033;
   const dev = new THREE.Group();
   dev.add(box(w, h, d, 0.011, rubber(L.body), 4));
   for (const sx of [-1, 1]) {
@@ -364,32 +453,50 @@ function buildHandheld(p) {
     tr.position.x = sx * (w / 2);
     dev.add(tr);
   }
-  const scr = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.8, gps ? h * 0.42 : h * 0.5), screenMat(handheldScreenTex(), 0.9));
-  scr.position.set(0, h * (gps ? 0.2 : 0.17), d / 2 + 0.0004);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.8, h * 0.5), handheldScreen());
+  scr.position.set(0, h * 0.17, d / 2 + 0.0004);
   dev.add(scr);
-  if (gps) {
-    const keyMat = rubber('#4a4e55');
-    for (let i = 0; i < 6; i++) {
-      const k = box(0.014, 0.008, 0.004, 0.002, keyMat);
-      k.position.set(((i % 3) - 1) * 0.019, -0.03 - Math.floor(i / 3) * 0.014, d / 2);
-      dev.add(k);
-    }
-    const pad = cyl(0.011, 0.011, 0.004, keyMat, 24);
-    pad.rotation.x = Math.PI / 2;
-    pad.position.set(0, -0.064, d / 2);
-    dev.add(pad);
-    const ant = cyl(0.0085, 0.0085, 0.045, rubber('#26282c'), 20);
-    ant.position.set(w * 0.28, h / 2 + 0.02, -0.002);
-    dev.add(ant);
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.0085, seg(16, 8), seg(10, 6)), rubber('#26282c'));
-    cap.position.set(w * 0.28, h / 2 + 0.043, -0.002);
-    dev.add(cap);
-  } else {
-    const k = box(0.03, 0.01, 0.004, 0.003, rubber(L.trim));
-    k.position.set(0, -h * 0.3, d / 2);
-    dev.add(k);
-  }
+  const k = box(0.03, 0.01, 0.004, 0.003, rubber(L.trim));
+  k.position.set(0, -h * 0.3, d / 2);
+  dev.add(k);
   return onPuck(dev, h, 0.24, 1.12);
+}
+
+// STRIKER Vivid 7sv, from Garmin's photo: landscape black body, a gloss frame
+// round the 7" screen with GARMIN above it, a key column on the right (− +,
+// back, four-way pad with OK, menu, two small keys) and the U-bracket below.
+let strikerScreen;
+function buildStriker() {
+  const W = 0.25, H = 0.136, D = 0.03, black = plastic('#1b1c1f'), keyMat = rubber('#3a3d42');
+  const dev = new THREE.Group();
+  dev.add(box(W, H, D, 0.012, black, 4));
+  const hump = box(W * 0.56, 0.012, D * 0.9, 0.005, black); hump.position.set(W * 0.08, H / 2, 0); dev.add(hump);
+  const back = box(W * 0.78, H * 0.72, 0.03, 0.012, black); back.position.z = -D / 2 - 0.012; dev.add(back);
+  const sx = -W * 0.11;
+  const frame = box(W * 0.73, H * 0.84, 0.002, 0.005, std('#0b0c0e', 0.14, 0.25)); frame.position.set(sx, 0, D / 2); dev.add(frame);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.63, W * 0.63 * (292 / 512)), (strikerScreen ??= screenMat(strikerScreenTex(), 0.95)));
+  scr.position.set(sx, -H * 0.04, D / 2 + 0.0012); dev.add(scr);
+  dev.add(label('GARMIN', 0.034, 0.0064, sx, H * 0.36, D / 2 + 0.0012));
+  // key column
+  const kx = W * 0.375, key = (w, h, x, y, m = keyMat) => { const b = box(w, h, 0.003, Math.min(w, h) * 0.35, m); b.position.set(x, y, D / 2 + 0.0008); dev.add(b); };
+  key(0.012, 0.0065, kx - 0.008, H * 0.3); key(0.012, 0.0065, kx + 0.008, H * 0.3);
+  key(0.026, 0.0068, kx, H * 0.19);
+  key(0.026, 0.026, kx - 0.004, H * 0.02, rubber('#2e3034'));
+  const ok = cyl(0.0045, 0.0045, 0.002, keyMat, 16); ok.rotation.x = Math.PI / 2; ok.position.set(kx - 0.004, H * 0.02, D / 2 + 0.0026); dev.add(ok);
+  key(0.0065, 0.02, kx + 0.016, H * 0.02);
+  key(0.026, 0.0068, kx, -H * 0.16);
+  key(0.012, 0.0065, kx - 0.008, -H * 0.27); key(0.012, 0.0065, kx + 0.008, -H * 0.27);
+  // U-bracket: base plate under the unit, arms up the sides to two knobs
+  const g = new THREE.Group();
+  const plate = box(W * 0.68, 0.008, 0.075, 0.004, black); plate.position.set(0, 0.004, 0); g.add(plate);
+  const swivel = cyl(0.035, 0.04, 0.008, black, 24); swivel.position.set(0, 0.012, 0); g.add(swivel);
+  for (const s of [-1, 1]) {
+    const arm = box(0.01, 0.06, 0.022, 0.003, black); arm.position.set(s * (W * 0.42), 0.04, -0.02); g.add(arm);
+    const knob = cyl(0.011, 0.011, 0.009, rubber('#26282c'), 16); knob.rotation.z = Math.PI / 2; knob.position.set(s * (W * 0.42 + 0.009), 0.065, -0.02); g.add(knob);
+  }
+  dev.rotation.x = -0.1; dev.position.set(0, 0.016 + H / 2 + 0.004, 0.004);
+  g.add(dev);
+  return g;
 }
 
 function buildMessenger(p) {
@@ -489,10 +596,12 @@ function textTex(s) {
   return textCache.get(s);
 }
 
-const BUILDERS = { watch: buildWatch, bike: buildBike, handheld: buildHandheld, messenger: buildMessenger, radar: buildRadar, hrm: buildHrm, scale: buildScale, band: buildBand, launch: buildLaunch, tablet: buildTablet, fish: () => fishfinder(), trainer: () => smartBike() };
+const BUILDERS = { watch: buildWatch, bike: buildBike, handheld: buildHandheld, messenger: buildMessenger, radar: buildRadar, hrm: buildHrm, scale: buildScale, band: buildBand, launch: buildLaunch, tablet: buildTablet, fish: buildStriker, trainer: () => smartBike() };
 
 let faceRes = 256;
 export function buildProduct(p, seed = 0, { hires = false } = {}) {
+  // the real photo wherever there is one; the NEO bike and the scale stay 3D
+  if (hasPhoto(p)) return hires ? photoCard(p) : photoProduct(p);
   faceRes = hires ? 512 : 256;
   lo = !hires;
   const g = mergeByMaterial(BUILDERS[p.look.kind](p, seed));
@@ -533,7 +642,7 @@ export function mergeByMaterial(root, skip = () => false) {
       const key = `${mat.uuid}|${o.castShadow}|${o.renderOrder}`;
       if (!groups.has(key)) groups.set(key, { mat, cast: o.castShadow, order: o.renderOrder, geos: [] });
       const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-      const keep = plain ? ['position', 'normal'] : mat.vertexColors ? ['position', 'normal', 'uv', 'color'] : ['position', 'normal', 'uv'];
+      const keep = (plain ? ['position', 'normal'] : mat.vertexColors ? ['position', 'normal', 'uv', 'color'] : ['position', 'normal', 'uv']).concat(mat.userData.keep || []);
       for (const n of Object.keys(geo.attributes)) if (!keep.includes(n)) geo.deleteAttribute(n);
       if (!geo.attributes.normal) geo.computeVertexNormals();
       if (plain) {

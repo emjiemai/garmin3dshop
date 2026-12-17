@@ -113,10 +113,19 @@ export class UI {
     $('#cross').classList.toggle('on', !!target);
     if (!target) { el.hidden = true; return; }
     el.hidden = false;
+    const door = target.userData?.door; // the E hint says what E will do
+    $('#hk-take').lastElementChild.textContent = t(door ? (door.open ? 'hover.close' : 'hover.open') : 'hover.take');
     if (target === 'counter') {
       $('#hover-cat').textContent = t('map.checkout'); $('#hover-cat').style.color = 'var(--sky)';
       $('#hover-name').textContent = t('hover.counter');
       $('#hover-price').innerHTML = cart.count() ? esc(money(cart.totals().total)) : '';
+      $('#hk-info').hidden = true;
+      return;
+    }
+    if (target.userData?.door) {
+      $('#hover-cat').textContent = t('hover.cabinet'); $('#hover-cat').style.color = 'var(--sky)';
+      $('#hover-name').textContent = t(target.userData.door.open ? 'hover.doorClose' : 'hover.doorOpen');
+      $('#hover-price').innerHTML = '';
       $('#hk-info').hidden = true;
       return;
     }

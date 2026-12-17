@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { PRODUCTS, productById } from './catalog.js';
 import { buildStore, SPAWN, COUNTER, SELLER, DOOR } from './store.js';
+import { loadPhotos } from './photos.js';
 import { Seller, loadSellerPhoto } from './seller.js';
 import { setMaxAniso } from './textures.js';
 import { Player } from './player.js';
@@ -113,11 +114,12 @@ const app = {
 };
 
 async function init() {
-  const sellerPhoto = loadSellerPhoto();
+  const sellerPhoto = loadSellerPhoto(), photos = loadPhotos();
   await Promise.race([
     Promise.all(['700 40px "Barlow Condensed"', '600 40px "Barlow Condensed"', '500 40px "Barlow Condensed"', '500 30px Barlow'].map((f) => document.fonts.load(f))),
     new Promise((r) => setTimeout(r, 2500)),
   ]);
+  await photos;
   setLoad(0.05); await frame();
   const T0 = performance.now();
   store = buildStore(scene, { onProgress: setLoad, quality: settings.gfx });
@@ -274,15 +276,16 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 const ray = new THREE.Raycaster();
 ray.far = 2.8;
 const center = new THREE.Vector2(0, 0);
-let hovered = null; // product id | 'counter' | null
+let hovered = null; // product id | 'counter' | a cabinet door | null
 
 function pick(ndc = center) {
   ray.setFromCamera(ndc, camera);
   const hit = ray.intersectObjects(store.pickables, true)[0];
   if (!hit) return null;
   let o = hit.object;
-  while (o && !o.userData.pid && !o.userData.counter) o = o.parent;
+  while (o && !o.userData.pid && !o.userData.counter && !o.userData.door) o = o.parent;
   if (!o) return null;
+  if (o.userData.door) return o;
   return o.userData.counter ? 'counter' : o.userData.pid;
 }
 function setHover(id) {
@@ -295,9 +298,14 @@ function setHover(id) {
 app.interact = () => {
   if (!hovered) return;
   if (hovered === 'counter') { ui.openPanel(cart.count() ? 'p-checkout' : 'p-cart'); return; }
+  if (hovered.userData?.door) { // swing the glass door open or shut
+    hovered.userData.door.open = !hovered.userData.door.open;
+    sound('latch'); ui.setHover(hovered);
+    return;
+  }
   app.take(hovered);
 };
-app.inspect = () => { if (hovered && hovered !== 'counter') ui.showProduct(hovered); };
+app.inspect = () => { if (typeof hovered === 'string' && hovered !== 'counter') ui.showProduct(hovered); else app.interact(); };
 
 app.take = (id, { fromUI } = {}) => {
   const p = productById.get(id);
@@ -411,7 +419,7 @@ function bindTouch() {
     lookId = null;
     if (tapStart && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) < 10 && performance.now() - tapStart.t < 300) {
       const id = pick(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1));
-      if (id === 'counter') { hovered = 'counter'; app.interact(); }
+      if (id === 'counter' || id?.userData?.door) { hovered = id; app.interact(); }
       else if (id) ui.showProduct(id);
     }
   });
@@ -439,6 +447,10 @@ function loop(now) {
     if ((mapT += dt) > 1 / 20) { mapT = 0; ui.drawMini(); }
   }
   for (const s of store.spinners) s.rotation.y += dt * 0.35;
+  for (const d of store.cabDoors) { // doors ease toward open (about 100°) or shut
+    const to = d.userData.door.open ? d.userData.door.sign * 1.75 : 0;
+    if (Math.abs(to - d.rotation.y) > 1e-4) d.rotation.y += (to - d.rotation.y) * Math.min(1, dt * 5);
+  }
   updateFlyers(dt);
   updateSeller(dt);
   updateBubble(dt);

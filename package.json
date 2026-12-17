@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --port 5173",
     "build": "vite build",
-    "preview": "vite preview --port 5173"
+    "preview": "vite preview --port 5173",
+    "atlas": "node scripts/build-atlas.mjs"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.1.0",
@@ -14,6 +15,7 @@
     "three": "0.170.0"
   },
   "devDependencies": {
+    "sharp": "^0.33.5",
     "vite": "^6.0.3"
   }
 }

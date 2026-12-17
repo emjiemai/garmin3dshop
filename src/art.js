@@ -287,40 +287,99 @@ export function brandTex(text, color, { w = 512, h = 96, weight = 700, bg = null
   });
 }
 
-// Product-line logos for the cabinet tops: drawn in the shop's own fonts as a
-// stand-in, each with its own look, not the official artwork.
-export function logoTex(name) {
-  const W = 936, Hh = 248;
-  return canvasTex(W, Hh, (g) => {
-    g.fillStyle = '#f5f5f3'; g.fillRect(0, 0, W, Hh);
-    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-    const fit = (text, max) => { const m = g.measureText(text).width; return Math.min(1, max / m); };
-    const draw = (text, x, y, max) => { const k = fit(text, max); g.save(); g.translate(x, y); g.scale(k, 1); g.fillText(text, 0, 0); g.restore(); };
-    if (name === 'fēnix') {
-      // heavy lowercase, tight, with a bold bar for the macron
-      g.fillStyle = '#121316'; g.font = `600 196px ${FONT_BODY}`; g.letterSpacing = '-4px';
-      draw('fenix', W / 2, 178, 760);
-      const k = fit('fenix', 760), w = g.measureText('fenix').width * k, e = g.measureText('f').width * k;
-      g.fillRect(W / 2 - w / 2 + e + 8, 44, 66, 15);
-    } else if (name === 'Forerunner') {
-      // condensed italic capitals with three running stripes in front
-      g.fillStyle = '#007cc3';
-      for (let i = 0; i < 3; i++) { g.beginPath(); const x = 74 + i * 30; g.moveTo(x + 22, 64); g.lineTo(x + 38, 64); g.lineTo(x + 16, 184); g.lineTo(x, 184); g.closePath(); g.fill(); }
-      g.fillStyle = '#121316'; g.font = `italic 700 150px ${FONT}`; g.letterSpacing = '3px';
-      draw('FORERUNNER', W / 2 + 60, 178, 690);
-    } else if (name === 'vívoactive') {
-      // rounded lowercase, "vívo" dark and "active" in teal
-      g.font = `500 168px ${FONT_BODY}`; g.letterSpacing = '0px'; g.textAlign = 'left';
-      const a = 'vívo', b = 'active', wa = g.measureText(a).width, wb = g.measureText(b).width, k = Math.min(1, 820 / (wa + wb)), x0 = W / 2 - ((wa + wb) * k) / 2;
-      g.save(); g.translate(x0, 172); g.scale(k, 1); g.fillStyle = '#121316'; g.fillText(a, 0, 0); g.fillStyle = '#0a9aa6'; g.fillText(b, wa, 0); g.restore();
-    } else if (name === 'Venu') {
-      // thin, widely spaced capitals over a fine rule
-      g.fillStyle = '#121316'; g.font = `400 150px ${FONT_BODY}`; g.letterSpacing = '46px';
-      draw('VENU', W / 2 + 23, 170, 800);
-      g.fillRect(W / 2 - 110, 200, 220, 4);
-    } else {
-      g.fillStyle = '#121316'; g.font = `600 168px ${FONT_BODY}`; draw(name, W / 2, 172, 800);
+// Lit banner over each cabinet: the line's colours and the flagship's own name,
+// big, on the left; Garmin's photo of it on a white panel on the right
+// (src/assets/banners, from garmin.com).
+const PHOTOS = import.meta.glob('./assets/banners/*.webp', { eager: true, query: '?url', import: 'default' });
+const photos = new Map();
+function photo(key) {
+  if (!photos.has(key)) {
+    const p = { img: null, waiting: [] };
+    photos.set(key, p);
+    const url = PHOTOS[`./assets/banners/${key}.webp`];
+    if (url) { const im = new Image(); im.onload = () => { p.img = im; p.waiting.splice(0).forEach((f) => f()); }; im.src = url; }
+  }
+  return photos.get(key);
+}
+const BANNERS = {
+  'Forerunner': { key: 'forerunner', model: 'Forerunner® 970', bg: ['#0b1a3a', '#1663c7'], ink: '#ffffff', scene: 'track' },
+  'fēnix': { key: 'fenix', model: 'fēnix® 9', bg: ['#141821', '#4a5568'], ink: '#ffffff', scene: 'peaks' },
+  'Cirqa': { key: 'cirqa', model: 'CIRQA™ Smart Band', bg: ['#0e6f78', '#5cc5c0'], ink: '#ffffff', scene: 'rings' },
+  'MARQ': { key: 'marq', model: 'MARQ® (Gen 3)', bg: ['#0b0b0d', '#24221d'], ink: '#efe3bf', scene: 'gold' },
+  'Venu': { key: 'venu', model: 'Venu® 4', bg: ['#c9705f', '#f2b8a6'], ink: '#ffffff', scene: 'blobs' },
+  'STRIKER': { key: 'striker', model: 'STRIKER™ Vivid 7sv', bg: ['#02182c', '#0b5f8e'], ink: '#ffffff', scene: 'sonar' },
+  'GPSMAP': { key: 'gpsmap', model: 'GPSMAP® H1/H1i Plus', bg: ['#3b3426', '#8a7650'], ink: '#ffffff', scene: 'topo' },
+  'Montana': { key: 'montana', model: 'Montana® 710/760', bg: ['#16301f', '#4f7a52'], ink: '#ffffff', scene: 'peaks' },
+  'Approach': { key: 'approach', model: 'Approach® S72', bg: ['#1d5e2a', '#7cc576'], ink: '#ffffff', scene: 'fairway' },
+};
+export function bannerTex(name, aspect) {
+  const B = BANNERS[name] ?? { bg: ['#f5f5f3', '#dcdcdc'], ink: '#121316', scene: null };
+  const Hh = 512, W = Math.round(Hh * aspect), P = W * 0.56; // P: where the white photo panel starts
+  const p = B.key ? photo(B.key) : null;
+  const paint = (g) => {
+    const grd = g.createLinearGradient(0, 0, W, Hh); grd.addColorStop(0, B.bg[0]); grd.addColorStop(1, B.bg[1]);
+    g.fillStyle = grd; g.fillRect(0, 0, W, Hh);
+    scene(g, B.scene, P + 60, Hh);
+    // the product's name, as big as the coloured half allows
+    g.fillStyle = B.ink; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    if (B.model) productName(g, B.model, P * 0.08, P * 0.8, Hh);
+    // slanted white panel with the product photo
+    g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 24;
+    g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(P + 70, 0); g.lineTo(W, 0); g.lineTo(W, Hh); g.lineTo(P - 10, Hh); g.closePath(); g.fill(); g.restore();
+    const cx = (P + 30 + W) / 2;
+    if (p?.img) { const s = Hh * 0.9, m = p.img.naturalWidth * 0.06; g.drawImage(p.img, m, m, p.img.naturalWidth - 2 * m, p.img.naturalHeight - 2 * m, cx - s / 2, Hh * 0.01, s, s); }
+  };
+  const tex = canvasTex(W, Hh, paint);
+  if (p && !p.img) p.waiting.push(() => { paint(tex.image.getContext('2d')); tex.needsUpdate = true; });
+  return tex;
+}
+// A product name with its ® / ™ set small and raised, as Garmin writes them.
+// One line if it fits, else the series on top and the model below.
+function productName(g, text, x, maxW, H) {
+  const parts = (t) => t.split(/([®™])/).filter(Boolean);
+  const width = (t, size) => parts(t).reduce((w, s) => { g.font = `700 ${/[®™]/.test(s) ? size * 0.4 : size}px ${FONT}`; return w + g.measureText(s).width; }, 0);
+  const draw = (t, y, size) => {
+    const k = Math.min(1, maxW / width(t, size));
+    g.save(); g.translate(x, y); g.scale(k, 1); let cx = 0;
+    for (const s of parts(t)) {
+      const mark = /[®™]/.test(s);
+      g.font = `700 ${mark ? size * 0.4 : size}px ${FONT}`;
+      g.fillText(s, cx + (mark ? 3 : 0), mark ? -size * 0.42 : 0); cx += g.measureText(s).width + (mark ? 6 : 0);
     }
-    g.letterSpacing = '0px';
-  });
+    g.restore();
+  };
+  g.letterSpacing = '1px';
+  if (width(text, 132) <= maxW * 1.08) draw(text, H / 2 + 34, 132);
+  else { const sp = text.indexOf(' '); draw(text.slice(0, sp), H / 2 - 18, 118); draw(text.slice(sp + 1), H / 2 + 92, 104); }
+  g.letterSpacing = '0px';
+}
+function scene(g, kind, W, H) {
+  g.save();
+  if (kind === 'track') { // curved running lanes and a strip of orange
+    g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 5;
+    for (let i = 0; i < 7; i++) { g.beginPath(); g.ellipse(W * 0.7, H * 1.25, W * 0.35 + i * 46, H * 0.75 + i * 46, 0, Math.PI, Math.PI * 2); g.stroke(); }
+    g.fillStyle = 'rgba(255,122,47,.85)'; g.fillRect(0, H - 18, W * 0.3, 18);
+  } else if (kind === 'peaks') { // layered ridges
+    const ridge = (y, amp, col, seed) => { g.fillStyle = col; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 24) g.lineTo(x, y - Math.abs(Math.sin(x / (90 + seed * 20) + seed)) * amp - Math.sin(x / 37 + seed) * amp * 0.15); g.lineTo(W, H); g.fill(); };
+    ridge(H * 0.72, 120, 'rgba(255,255,255,.07)', 1); ridge(H * 0.84, 90, 'rgba(0,0,0,.22)', 2); ridge(H * 0.95, 60, 'rgba(0,0,0,.3)', 3);
+  } else if (kind === 'rings') {
+    g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 18;
+    for (const [x, y, r] of [[W * 0.75, H * 0.1, 120], [W * 0.95, H * 0.95, 170], [W * 0.1, H * 1.05, 140]]) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke(); }
+  } else if (kind === 'gold') {
+    g.strokeStyle = 'rgba(201,178,122,.22)'; g.lineWidth = 2;
+    for (let x = -H; x < W; x += 34) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + H, 0); g.stroke(); }
+    g.fillStyle = 'rgba(201,178,122,.9)'; g.fillRect(0, 0, W, 6); g.fillRect(0, H - 6, W, 6);
+  } else if (kind === 'blobs') {
+    for (const [x, y, r, c] of [[W * 0.7, H * 0.15, 200, 'rgba(255,255,255,.18)'], [W * 0.1, H * 0.95, 190, 'rgba(255,255,255,.14)']]) { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
+  } else if (kind === 'sonar') {
+    g.strokeStyle = 'rgba(120,210,255,.18)'; g.lineWidth = 4;
+    for (let i = 1; i < 9; i++) { g.beginPath(); g.arc(W * 0.75, -40, i * 70, 0.2, Math.PI - 0.2); g.stroke(); }
+    g.fillStyle = 'rgba(255,255,255,.08)'; for (let x = 0; x < W; x += 6) g.fillRect(x, H - 50 - Math.sin(x / 50) * 12, 6, 80);
+  } else if (kind === 'topo') {
+    g.strokeStyle = 'rgba(255,230,180,.16)'; g.lineWidth = 3;
+    for (let i = 0; i < 12; i++) { g.beginPath(); for (let x = -20; x <= W + 20; x += 20) g.lineTo(x, 30 + i * 44 + Math.sin(x / 120 + i * 0.7) * 26 + Math.sin(x / 47) * 6); g.stroke(); }
+  } else if (kind === 'fairway') {
+    for (let i = 0; i < 10; i++) { g.fillStyle = i % 2 ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.05)'; g.beginPath(); g.moveTo(i * W / 10, 0); g.lineTo((i + 1) * W / 10, 0); g.lineTo((i + 1) * W / 10 - 80, H); g.lineTo(i * W / 10 - 80, H); g.fill(); }
+  }
+  g.restore();
 }
