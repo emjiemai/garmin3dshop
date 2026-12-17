@@ -653,6 +653,8 @@ export function buildStore(scene, { onProgress, quality = 'high' } = {}) {
     for (const [z, r] of [[-1.2, 0.35], [-2.35, -0.25]]) { prop(eb, D.officeChair(), 2.45, 0, z, W + r); colliders.push(off({ minX: 2.22, maxX: 2.68, minZ: z - 0.25, maxZ: z + 0.25 })); }
 
     const g = east(-1.55 + EZ), hw = 2.1, dep = 0.38, topY = 2.02, baseY = 0.72;
+    // one black cap over the open end, where post, cabinet and top would otherwise end on one plane and flicker
+    slab(g, hw, hw + 0.02, 0, 2.56, 0, dep + 0.006, M.blackMatte);
     slab(g, -hw, hw, topY, 2.56, 0, dep, M.oak); for (const x of [-0.72, 0.45]) slab(g, x, x + 0.004, topY, 2.56, dep, dep + 0.002, std('#8f7048'), false);
     slab(g, -hw, hw, 0.06, baseY, 0, dep, M.oakPale); slab(g, -hw, hw, baseY, baseY + 0.02, 0, dep + 0.01, M.oak); slab(g, -hw, hw, 0, 0.06, 0, dep - 0.04, M.blackMatte, false);
     plane(g, hw * 2, topY - baseY, M.blueBack, 0, (topY + baseY) / 2, 0.006);
@@ -756,5 +758,24 @@ export function buildStore(scene, { onProgress, quality = 'high' } = {}) {
     if (geos.length) { const all = new THREE.Mesh(mergeGeometries(geos), boxMat); all.castShadow = all.receiveShadow = true; root.add(all); }
   }
 
+  // ── reception: staff only ────────────────────────────
+  // A low black panel runs on from the desk's end to the oak shelving, so no
+  // one can walk round behind the desk, and nothing behind it or on the desk
+  // can be aimed at or taken (the Kassa, on the shoppers' side, still can).
+  {
+    const SX = DESK.x0 + EX, SZ = DESK.z1 + DZ, x0 = DESK.x1 + EX, x1 = EAST - 0.39; // stops just short of the shelving's end cap
+    slab(root, x0, x1, 0, 1.0, SZ - 0.05, SZ, M.blackMatte); slab(root, x0 - 0.01, x1, 1.0, 1.03, SZ - 0.06, SZ + 0.01, M.white);
+    colliders.push({ minX: x0, maxX: x1, minZ: SZ - 0.06, maxZ: SZ + 0.01 }); mapRects.push({ minX: x0, maxX: x1, minZ: SZ - 0.06, maxZ: SZ + 0.01, color: '#26282d' });
+    root.updateMatrixWorld(true);
+    const wp = new THREE.Vector3(), staff = (o) => {
+      if (o.userData.center) wp.copy(o.userData.center).applyMatrix4(o.matrixWorld); else o.getWorldPosition(wp);
+      return wp.x > SX - 0.02 && wp.z < SZ;
+    };
+    for (let i = pickables.length - 1; i >= 0; i--) if (!pickables[i].userData.counter && staff(pickables[i])) pickables.splice(i, 1);
+    for (const [id, list] of slots) {
+      const keep = list.filter((s) => !(s.make ? s.at.x > SX - 0.02 && s.at.z < SZ : staff(s.obj)));
+      if (keep.length) slots.set(id, keep); else slots.delete(id);
+    }
+  }
   return { root, colliders, pickables, slots, spinners: [], door: leaf, cabDoors, mapRects, mapLabels, relabel: () => relabelers.forEach((fn) => fn()) };
 }
