@@ -85,7 +85,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 .minimap canvas { width: 100%; height: 100%; display: block; }
 .minimap kbd { position: absolute; right: 18px; bottom: 14px; }
 .topright { position: absolute; right: var(--r); top: var(--t); display: flex; gap: 10px; align-items: flex-start; }
-.iconbtn, .cartpill { position: relative; display: flex; align-items: center; gap: 8px; height: 50px; border-radius: 14px; background: rgba(15,17,20,.82); color: #fff; backdrop-filter: blur(8px); }
+.iconbtn, .cartpill { position: relative; display: flex; align-items: center; gap: 8px; height: 50px; border-radius: 14px; background: rgba(15,17,20,.88); color: #fff; }
 .iconbtn { width: 50px; justify-content: center; }
 .iconbtn kbd, .cartpill kbd { position: absolute; bottom: -12px; left: 50%; transform: translateX(-50%); }
 .iconbtn:hover, .cartpill:hover { background: rgba(15,17,20,.95); }

@@ -697,14 +697,16 @@ function plainFinish(m) {
   return finishes.get(key);
 }
 
-export function mergeByMaterial(root, skip = () => false) {
+// `zone` can keep far-apart pieces in separate meshes, so those out of view are
+// not drawn.
+export function mergeByMaterial(root, skip = () => false, zone = () => '') {
   root.updateMatrixWorld(true);
   const inv = root.matrixWorld.clone().invert(), groups = new Map(), drop = [];
   const visit = (o) => {
     if (o !== root && skip(o)) return;
     if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !Array.isArray(o.material)) {
       const plain = plainFinish(o.material), mat = plain || o.material;
-      const key = `${mat.uuid}|${o.castShadow}|${o.renderOrder}`;
+      const key = `${mat.uuid}|${o.castShadow}|${o.renderOrder}|${zone(o)}`;
       if (!groups.has(key)) groups.set(key, { mat, cast: o.castShadow, order: o.renderOrder, geos: [] });
       const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
       const keep = (plain ? ['position', 'normal'] : mat.vertexColors ? ['position', 'normal', 'uv', 'color'] : ['position', 'normal', 'uv']).concat(mat.userData.keep || []);

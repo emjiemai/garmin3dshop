@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { CATEGORIES, productById } from './catalog.js';
 import { buildProduct, mergeByMaterial } from './models.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -196,6 +195,7 @@ export function buildStore(scene, { onProgress, quality = 'high' } = {}) {
   scene.add(root);
   const H = BOUNDS.height;
   let leaf; // the entrance door
+  let photographMirror = null;
 
   // ── helpers ──────────────────────────────────────────
   // A fixture's local +z points into the room, +x to the shopper's right, and
@@ -586,26 +586,27 @@ export function buildStore(scene, { onProgress, quality = 'high' } = {}) {
     colliders.push({ minX: 2.75, maxX: 3.9, minZ: HALF - 0.6, maxZ: HALF }); mapRects.push({ minX: 2.75, maxX: 3.9, minZ: HALF - 0.6, maxZ: HALF, color: '#26282d' });
     const mz = HALF - 0.606;
     if (quality === 'high') {
-      const mirror = new Reflector(new THREE.PlaneGeometry(1.02, 1.16), { textureWidth: 384, textureHeight: 438, multisample: 0, color: '#b9bcc0' });
+      // What the mirror sees is photographed once, all round, when the shop has
+      // loaded; each pixel then looks up where its reflected ray meets the
+      // room's walls, so the reflection still moves as you walk past. (A live
+      // mirror drew the whole shop twice per frame and made walking stutter.)
+      const at = new THREE.Vector3(3.325, 1.36, mz - 0.05), shot = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+      const mirror = new THREE.Mesh(new THREE.PlaneGeometry(1.02, 1.16), new THREE.ShaderMaterial({
+        uniforms: { view: { value: shot.texture }, at: { value: at }, lo: { value: new THREE.Vector3(BOUNDS.minX, 0, BOUNDS.minZ) }, hi: { value: new THREE.Vector3(BOUNDS.maxX, H, BOUNDS.maxZ) }, tint: { value: new THREE.Color('#b9bcc0') } },
+        vertexShader: 'varying vec3 wp; void main() { vec4 w = modelMatrix * vec4(position, 1.0); wp = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+        fragmentShader: `uniform samplerCube view; uniform vec3 at, lo, hi, tint; varying vec3 wp;
+          void main() {
+            vec3 d = normalize(wp - cameraPosition); d.z = -d.z; // the glass faces straight down the room
+            vec3 k = max((lo - wp) / d, (hi - wp) / d);
+            gl_FragColor = vec4(textureCube(view, wp + d * min(k.x, min(k.y, k.z)) - at).rgb * tint, 1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`,
+      }));
       mirror.position.set(3.325, 1.36, mz); mirror.rotation.y = Math.PI; mirror.userData.live = true; root.add(mirror);
-      // The mirror draws the shop a second time. While you move it refreshes
-      // every frame: skipping frames made every 2nd or 3rd frame heavy, which
-      // reads as stutter. Standing still, a few times a second is enough (for
-      // the assistant's movements).
-      // Glass is left out of the reflection: it barely shows there and costs a
-      // draw per pane.
-      const reflect = mirror.onBeforeRender, seen = { pos: new THREE.Vector3(1e9, 0, 0), quat: new THREE.Quaternion(), age: 1e9 };
-      let glass = null; const hid = [];
-      mirror.onBeforeRender = (renderer, sc, cam, ...rest) => {
-        const moved = cam.position.distanceToSquared(seen.pos) > 1e-6 || 1 - Math.abs(cam.quaternion.dot(seen.quat)) > 1e-8;
-        const every = moved ? 1 : 12;
-        if (++seen.age < every) return;
-        seen.age = 0; seen.pos.copy(cam.position); seen.quat.copy(cam.quaternion);
-        if (!glass) { glass = []; root.traverse((o) => { if (o.isMesh && o !== mirror && o.material.transparent) glass.push(o); }); }
-        for (const o of glass) if (o.visible) { o.visible = false; hid.push(o); }
-        reflect(renderer, sc, cam, ...rest);
-        for (const o of hid) o.visible = true;
-        hid.length = 0;
+      photographMirror = (renderer, sc) => {
+        const eye = new THREE.CubeCamera(0.05, 20, shot); eye.position.copy(at);
+        mirror.visible = false; eye.update(renderer, sc); mirror.visible = true;
       };
     } else slab(root, 2.815, 3.835, 0.78, 1.94, mz, mz + 0.005, std('#9aa1a8', 0.02, 1), false);
 
@@ -726,7 +727,8 @@ export function buildStore(scene, { onProgress, quality = 'high' } = {}) {
   // Bake everything that never changes into one mesh per material.
   const keep = new Set(pickables);
   root.updateMatrixWorld(true);
-  mergeByMaterial(root, (o) => keep.has(o) || o.userData.live || (o.isMesh && o.material.transparent));
+  mergeByMaterial(root, (o) => keep.has(o) || o.userData.live || (o.isMesh && o.material.transparent && o.material !== M.shelfGlass),
+    (o) => (o.material.alphaTest > 0 && o.material.onBeforeCompile === THREE.Material.prototype.onBeforeCompile ? `${o.matrixWorld.elements[12] < 0.6}${o.matrixWorld.elements[14] < 0}` : ''));
   unCullPhotos(root);
   // Stacks of the same box, wherever they stand, become one instanced draw.
   const stacks = new Map();
@@ -777,5 +779,34 @@ export function buildStore(scene, { onProgress, quality = 'high' } = {}) {
       if (keep.length) slots.set(id, keep); else slots.delete(id);
     }
   }
-  return { root, colliders, pickables, slots, spinners: [], door: leaf, cabDoors, mapRects, mapLabels, relabel: () => relabelers.forEach((fn) => fn()) };
+  // ── depth first ──────────────────────────────────────
+  // The big solid surfaces are drawn once more, before everything else and
+  // into the depth buffer only, so whatever they hide is skipped before its
+  // costly lighting is worked out. Phones do this by themselves.
+  if (quality === 'high') {
+    const pos = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), e = new THREE.Vector3();
+    root.traverseVisible((o) => {
+      if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material) || o.material.isShaderMaterial) return;
+      const mt = o.material; if (mt.transparent || mt.alphaTest > 0 || mt.side !== THREE.FrontSide || !mt.visible || mt.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return;
+      for (let p = o; p; p = p.parent) if (p.userData.live || p.userData.door) return; // doors move
+      const P = o.geometry.attributes.position, ix = o.geometry.index, N = ix ? ix.count : P.count, at = (i) => (ix ? ix.getX(i) : i);
+      for (let i = 0; i < N; i += 3) {
+        a.fromBufferAttribute(P, at(i)).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(P, at(i + 1)).applyMatrix4(o.matrixWorld); c.fromBufferAttribute(P, at(i + 2)).applyMatrix4(o.matrixWorld);
+        if (n.subVectors(b, a).cross(e.subVectors(c, a)).length() < 0.012) continue; // twice the area, m²
+        pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+      }
+    });
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    // nudged back a hair, so a surface never loses to its own depth
+    const first = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }));
+    first.renderOrder = -10; first.raycast = () => {}; first.name = 'depth first'; root.add(first);
+  }
+
+  // Nothing in the shop moves but its doors, so those are all that need their
+  // place worked out again each frame (it is some 2500 objects otherwise).
+  root.updateMatrixWorld(true);
+  const moving = [leaf, ...cabDoors];
+  root.updateMatrixWorld = () => { for (const d of moving) d.updateMatrixWorld(true); };
+
+  return { root, colliders, pickables, slots, spinners: [], door: leaf, cabDoors, photographMirror, mapRects, mapLabels, relabel: () => relabelers.forEach((fn) => fn()) };
 }

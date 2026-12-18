@@ -11,6 +11,7 @@ export class Player {
     this.pos = new THREE.Vector2(0, 0);
     this.vel = new THREE.Vector2();
     this.yaw = 0; this.pitch = -0.12;
+    this.turn = { x: 0, y: 0 }; // looking around still to be played out
     this.keys = new Set();
     this.locked = false;
     this.enabled = false;
@@ -38,17 +39,21 @@ export class Player {
 
   look(dx, dy, scale = 0.0022) {
     const s = scale * this.settings.sens;
-    this.yaw -= dx * s;
-    this.pitch -= dy * s * (this.settings.invert ? -1 : 1);
-    this.pitch = THREE.MathUtils.clamp(this.pitch, -1.35, 1.25);
+    this.turn.x -= dx * s;
+    this.turn.y -= dy * s * (this.settings.invert ? -1 : 1);
   }
 
   lock() { if (!this.locked) this.dom.requestPointerLock?.()?.catch?.(() => {}); }
   unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
 
-  place(x, z, yaw) { this.pos.set(x, z); this.yaw = yaw; this.vel.set(0, 0); }
+  place(x, z, yaw) { this.pos.set(x, z); this.yaw = yaw; this.vel.set(0, 0); this.turn.x = this.turn.y = 0; }
 
   update(dt) {
+    // Mouse and finger moves arrive in uneven lumps: play them out over the
+    // next couple of frames so the view glides instead of jerking.
+    const glide = 1 - Math.exp(-dt * 45), yawBy = this.turn.x * glide, pitchBy = this.turn.y * glide;
+    this.turn.x -= yawBy; this.turn.y -= pitchBy; this.yaw += yawBy;
+    this.pitch = THREE.MathUtils.clamp(this.pitch + pitchBy, -1.35, 1.25);
     const k = this.keys;
     let fx = 0, fz = 0;
     if (this.enabled) {

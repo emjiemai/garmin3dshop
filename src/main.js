@@ -39,6 +39,18 @@ const saveSettings = () => {
 // working it out and multiplying by zero.
 THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replaceAll(
   '\t\tRE_Direct( directLight,', '\t\tif ( directLight.visible ) RE_Direct( directLight,');
+// Matt surfaces (most of the shop) have no highlight worth seeing: skip the
+// highlight maths of every lamp for them, and let their soft reflection reuse
+// the ambient light already looked up.
+const MATT = '#ifndef USE_ROUGHNESSMAP\n\tif ( roughness < 0.65 )\n#endif\n\t';
+THREE.ShaderChunk.lights_physical_pars_fragment = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
+  'reflectedLight.directSpecular += irradiance * BRDF_GGX(', MATT + 'reflectedLight.directSpecular += irradiance * BRDF_GGX(');
+THREE.ShaderChunk.lights_fragment_maps = THREE.ShaderChunk.lights_fragment_maps.replace(
+  'radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );',
+  `#if defined( STANDARD ) && defined( ENVMAP_TYPE_CUBE_UV ) && ! defined( USE_ROUGHNESSMAP )
+      if ( roughness >= 0.65 ) radiance += iblIrradiance * RECIPROCAL_PI; else
+    #endif
+    radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );`);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -55,26 +67,50 @@ scene.environmentIntensity = 0.3;
 
 const camera = new THREE.PerspectiveCamera(66, innerWidth / innerHeight, 0.03, 60);
 
-// Resolution follows the frame rate: when frames come slowly the shop is drawn
-// with fewer pixels (and upscaled), and sharpens again once there is headroom.
+// Resolution follows the graphics card: when a frame takes it too long the shop
+// is drawn with fewer pixels (and upscaled), and sharpens again once there is
+// headroom. The card's own time per frame is measured where the browser allows
+// it, so the size can be settled in one step instead of by trial. Elsewhere the
+// typical frame time decides: once a sharper setting proves too slow it becomes
+// the ceiling, retried every half minute.
 // A change is applied just before a frame is drawn (resizing the canvas wipes
-// it, and a wiped canvas must never reach the screen). Once a sharper setting
-// proves too slow it becomes the ceiling, so the picture does not keep
-// flipping between two sizes; the ceiling is retried every half minute.
-const res = { max: 1, scale: 1, ceil: 1, t: 0, frames: 0, good: 0, since: 0, up: false, hold: false, next: 0 };
+// it, and a wiped canvas must never reach the screen).
+const res = { max: 1, scale: 1, ceil: 1, dts: [], gpu: [], good: 0, since: 0, up: false, hold: false, next: 0 };
 const pixelRatio = () => Math.max(0.5, res.max * res.scale);
+const middle = (a) => a.sort((x, y) => x - y)[a.length >> 1];
+const BUDGET = 12.5; // ms of graphics time per frame that leaves room for 60 a second
+const gpuClock = {
+  gl: renderer.getContext(), ext: renderer.getContext().getExtension('EXT_disjoint_timer_query_webgl2'), q: null, busy: false, n: 0,
+  begin() { // one frame in six is timed
+    if (!this.ext || this.busy || ++this.n % 6) return;
+    this.q ??= this.gl.createQuery(); this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, this.q); this.open = true;
+  },
+  end() { if (this.open) { this.gl.endQuery(this.ext.TIME_ELAPSED_EXT); this.open = false; this.busy = true; } },
+  read() {
+    if (!this.busy || !this.gl.getQueryParameter(this.q, this.gl.QUERY_RESULT_AVAILABLE)) return;
+    this.busy = false;
+    if (!this.gl.getParameter(this.ext.GPU_DISJOINT_EXT)) res.gpu.push(this.gl.getQueryParameter(this.q, this.gl.QUERY_RESULT) / 1e6);
+  },
+};
 function adaptResolution(dt) {
-  if (dt > 0.25 || document.hidden || res.hold) { res.t = res.frames = 0; return; } // a stall or a background tab says nothing
-  res.t += dt; res.frames++; res.since += dt;
+  if (dt > 0.25 || document.hidden || res.hold) { res.dts.length = res.gpu.length = 0; return; } // a stall or a background tab says nothing
+  res.dts.push(dt); res.since += dt;
   if (res.since > 30 && res.ceil < 1) { res.ceil = Math.min(1, res.ceil + 0.05); res.since = 0; }
-  if (res.t < 1) return;
-  const fps = res.frames / res.t; res.t = res.frames = 0;
+  if (res.dts.length < 45) return;
+  const ms = middle(res.dts) * 1000, gpu = res.gpu.length >= 4 ? middle(res.gpu) : 0; res.dts.length = res.gpu.length = 0;
   let next = res.scale;
-  if (fps < 48) {
+  if (gpu) {
+    // time goes with the number of pixels: aim straight for the budget, but
+    // leave the size alone while it is near enough (each change is a blink)
+    const want = THREE.MathUtils.clamp(res.scale * Math.sqrt(BUDGET / gpu), 0.55, 1);
+    if (gpu > BUDGET * 1.15 && ms > 17.5) { next = Math.max(want * 0.97, res.scale - 0.25); res.good = 0; }
+    else if (want > res.scale + 0.12 || (want === 1 && res.scale < 1)) { if (++res.good >= 4) { next = Math.min(want * 0.95 + 0.05, res.scale + 0.2); res.good = 0; } }
+    else res.good = 0;
+  } else if (ms > 18.5) {
     if (res.up && res.since < 8) res.ceil = res.scale - 0.01; // went up a moment ago and it was too much
-    next = Math.max(0.55, res.scale - (fps < 32 ? 0.15 : 0.08)); res.good = 0; res.since = 0; res.up = false;
-  } else if (fps > 57 && ++res.good >= 3 && res.scale + 0.05 <= res.ceil) { next = res.scale + 0.05; res.good = 0; res.since = 0; res.up = true; }
-  if (next !== res.scale) res.next = next;
+    next = Math.max(0.55, res.scale - (ms > 30 ? 0.15 : 0.08)); res.good = 0; res.since = 0; res.up = false;
+  } else if (ms < 17.5 && ++res.good >= 4 && res.scale + 0.05 <= res.ceil) { next = res.scale + 0.05; res.good = 0; res.since = 0; res.up = true; }
+  if (Math.abs(next - res.scale) > 0.005) res.next = next;
 }
 function applyResolution() {
   if (!res.next) return;
@@ -89,10 +125,12 @@ function applySettings() {
   renderer.shadowMap.enabled = high;
   renderer.shadowMap.needsUpdate = true;
   scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
-  renderer.setSize(innerWidth, innerHeight, false);
+  renderer.setSize(innerWidth, innerHeight, false); redraw = true;
   Object.assign(player.settings, { sens: settings.sens, invert: settings.invert, bob: settings.bob });
 }
+let redraw = true; // the canvas was wiped: draw even while a panel covers the shop
 addEventListener('resize', () => {
+  redraw = true;
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight, false);
 });
@@ -152,6 +190,13 @@ async function init() {
   // send every picture to the graphics card now, not the first time it comes
   // into view (that caused a freeze when turning to face a new wall)
   scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap', 'alphaMap']) if (m[k]?.isTexture) renderer.initTexture(m[k]); });
+  // ...and draw the whole shop once, from the middle and with nothing left out,
+  // so every shape and every shader is already on the card. Before this, the first look round froze for a moment, twice.
+  const culled = []; scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
+  camera.position.set(0.3, EYE, 0); camera.rotation.set(0, Math.PI, 0); camera.updateMatrixWorld();
+  renderer.render(scene, camera);
+  for (const o of culled) o.frustumCulled = true;
+  store.photographMirror?.(renderer, scene);
   if (import.meta.env.DEV) console.info(`[g3d] store ${(T1-T0)|0}ms, compile ${(performance.now()-T3)|0}ms, ready at ${performance.now()|0}ms`);
   setLoad(1);
   // catalogue pictures, drawn in the background while the visitor looks at the intro
@@ -457,7 +502,7 @@ function bindTouch() {
 }
 
 // ── loop ─────────────────────────────────────────────
-let last = performance.now(), introT = 0, mapT = 0;
+let last = performance.now(), introT = 0, still = 0;
 function loop(now) {
   const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
   if (!app.started) {
@@ -473,7 +518,7 @@ function loop(now) {
     player.update(dt);
     if (!ui.busy) setHover(pick());
     if (nav.update(dt, player.pos)) { $('#navbar').hidden = true; ui.toast(t('toast.arrived')); }
-    if ((mapT += dt) > 1 / 20) { mapT = 0; ui.drawMini(); }
+    if (!ui.busy) ui.drawMini();
   }
   for (const s of store.spinners) s.rotation.y += dt * 0.35;
   for (const d of store.cabDoors) { // doors ease toward open (about 100°) or shut
@@ -483,9 +528,17 @@ function loop(now) {
   updateFlyers(dt);
   updateSeller(dt);
   updateBubble(dt);
-  applyResolution();
-  renderer.render(scene, camera);
-  if (app.started) adaptResolution(raw);
+  // behind an open panel the shop stands still and dimmed: now and then is
+  // enough, which leaves the card free for the panel and its 3D view
+  const covered = ui.busy && !flyers.length;
+  if (!covered || redraw || ++still % 6 === 0) {
+    redraw = false;
+    applyResolution();
+    gpuClock.read(); gpuClock.begin();
+    renderer.render(scene, camera);
+    gpuClock.end();
+  }
+  if (!covered) adaptResolution(raw);
   requestAnimationFrame(loop);
 }
 

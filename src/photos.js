@@ -72,7 +72,7 @@ const quadUV = (I) => [[I.u0, I.v0], [I.u1, I.v0], [I.u1, I.v1], [I.u0, I.v1]];
 const RELIEF = new Set(['watch']);
 // mesh detail: the battery-saver setting (phones) gets fewer, coarser layers
 let detail = { face: 20, layers: 8, grid: 9 };
-export function setPhotoQuality(q) { detail = q === 'low' ? { face: 12, layers: 4, grid: 6 } : { face: 20, layers: 8, grid: 9 }; }
+export function setPhotoQuality(q) { detail = q === 'low' ? { face: 12, layers: 4, grid: 6 } : { face: 14, layers: 8, grid: 7 }; }
 let alphaCtx;
 // where the case sits in the photo: the run of rows nearly as wide as the widest
 function caseOf(I) {
